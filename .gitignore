@@ -1,0 +1,66 @@
+# Environment files & secrets
+.env
+.env.*
+!.env.example
+*.env.local
+config.json
+*.key
+*.pem
+
+# Encryption keys & runtime state (Docker & standalone)
+keys/
+data/
+backups/
+artex-docker/keys/
+artex-docker/data/
+artex-docker/backups/
+scopesentry-docker/data/
+
+# Prebuilt release binary (54 MB linux/arm64; remove line to track)
+/artex
+
+# Logs & temporary files
+*.log
+artex.log
+*.tmp
+*.swp
+*~
+*.bak
+
+# Downloaded / merged wordlist scratch outputs (wordlists/fetch-seclists.sh)
+wordlists/.cache/
+wordlists/upstream/
+wordlists/seclists/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Imported plugin archives & local staging (may contain API keys)
+W-skills.zip
+ARTEX-main.zip
+scopesentry-docker/plugins/
+
+# Side-by-side original source dev runtime/build artifacts (source-artex/)
+source-artex/.env
+source-artex/data/
+source-artex/dist/
+source-artex/server/webui/dist/
+source-artex/web/node_modules/
+source-artex/web/.next/
+source-artex/web/out/
+
+# Local offline Docker build staging directory (binaries, templates, sqlmap)
+.docker-staging/
+
+# QUARANTINE: untracked third-party C2/RAT tooling (~44 MB) — never stage, commit, or ship
+nukerat-1.11.1/
+Memory-Research-Autumn/[0-9]*
+
+# Raw local research files (keep only curated AI-memory.md and knowledge/ packs tracked)
+Memory-Research-Autumn/*
+!Memory-Research-Autumn/AI-memory.md
+!Memory-Research-Autumn/knowledge/
+!Memory-Research-Autumn/knowledge/**
