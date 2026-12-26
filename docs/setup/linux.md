@@ -1,0 +1,67 @@
+# Rust-Artex Setup Guide — Linux
+
+Dedicated setup instructions for **Linux** (`amd64` / `arm64`). For other operating systems, see [macOS](macos.md) or [Windows](windows.md).
+
+## Automated Setup (`scripts/setup-linux.sh`)
+
+```bash
+# 1. Read-only audit (makes no changes)
+./scripts/setup-linux.sh --check-only
+
+# 2. Install missing build tools + PostgreSQL, create role/DB + config.json (0600), build, verify
+./scripts/setup-linux.sh --auto-install
+
+# Optional: also install api-recon puppeteer-core deps and/or @playwright/cli
+./scripts/setup-linux.sh --auto-install --with-skills-deps --with-playwright
+```
+
+Flags: `--check-only`, `--auto-install`, `-y`/`--yes`, `--skip-build` (for prebuilt release archives), `--with-skills-deps`, `--with-playwright`, `--pg-port`, `--pg-db`, `--pg-user`.
+
+Supported package managers for `--auto-install`:
+- **Debian / Ubuntu:** `apt-get` (`ca-certificates`, `curl`, `git`, `build-essential`, `openssl`, `postgresql`, `postgresql-client`)
+- **Fedora / RHEL:** `dnf` (`gcc`, `gcc-c++`, `make`, `openssl`, `postgresql-server`, `postgresql`)
+- **Arch Linux:** `pacman` (`base-devel`, `openssl`, `postgresql`)
+
+Rust (`>= 1.85` for Edition 2024) is installed via official `rustup` only when missing or too old and `--skip-build` is not set.
+
+## Prebuilt Release Archive
+
+Download `artex-rs-<version>-linux-amd64.zip` or `artex-rs-<version>-linux-arm64.zip` from GitHub Releases, extract it, and run:
+
+```bash
+./scripts/setup-linux.sh --skip-build --auto-install
+```
+
+## Container Option (GHCR)
+
+```bash
+docker pull ghcr.io/willygailo/rust-artex:latest
+docker run --rm -p 8787:8787 -v artex-data:/data \
+  -e ARTEX_PG_DSN="postgres://artex:<STRONG_PASS>@<PG_HOST>:5432/artex?sslmode=disable" \
+  ghcr.io/willygailo/rust-artex:latest
+```
+
+## Multi-Cluster PostgreSQL Note (Debian / Ubuntu)
+
+If multiple PostgreSQL versions are installed (e.g., `17` on `5433` and `18` on `5432`), check active ports:
+
+```bash
+grep -rn "^port" /etc/postgresql/*/*/postgresql.conf
+sudo pg_ctlcluster 18 main start   # adjust version to match your target port
+```
+
+Pass `--pg-port 5433` to `setup-linux.sh` if using a non-default port.
+
+## Manual Verification
+
+```bash
+./target/release/artex-rs --check-deps
+./target/release/artex-rs --allow-db --addr 0.0.0.0:8787 --proxy 127.0.0.1:8788
+curl -sS http://127.0.0.1:8787/api/v2/health/db
+```
+
+## Notes
+
+- **Optional runtime deps:** Docker (`SandboxManager`), Python 3 (stdlib only for `skills/api-recon/scripts/*.py`), Node.js + `puppeteer-core` (`--with-skills-deps`) + Chromium, and `@playwright/cli` (`--with-playwright`).
+- **Not auto-downloaded:** Third-party offensive scanner binaries (`masscan`, `RustScan`, `nuclei`, etc.) referenced in `skills/scopesentry-*` are never downloaded automatically.
+- **Process guard backend:** `proc_tree_rss_sampling` (`/proc` RSS + swap, `killpg`).

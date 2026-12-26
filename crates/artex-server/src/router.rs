@@ -228,7 +228,7 @@ async fn system_metrics(State(state): State<AppState>) -> Json<Value> {
         "version": artex_core::APP_VERSION,
         "uptime_s": (chrono::Utc::now() - state.started_at).num_seconds(),
         "active_engines": state.engine.engines.len(),
-        "docker_available": state.engine.sandbox.docker_available(),
+        "docker_available": state.engine.sandbox.is_docker_reachable().await,
         "limits": {
             "tool_memory_limit_mb": state.cfg.tool_memory_limit_mb,
             "tool_timeout_s": state.cfg.tool_timeout_s,
@@ -654,7 +654,7 @@ async fn decide_approval(
 
 async fn sandbox_status(State(state): State<AppState>) -> Json<Value> {
     Json(json!({
-        "docker_available": state.engine.sandbox.docker_available(),
+        "docker_available": state.engine.sandbox.is_docker_reachable().await,
         "config": state.engine.sandbox.config().await,
         "containers": state.engine.sandbox.list_cached()
     }))

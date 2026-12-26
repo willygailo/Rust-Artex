@@ -76,6 +76,11 @@ jobs:
           chmod +x "dist/${PKG}/${{ matrix.bin }}"
           cp config.example.json LICENSE README.md SECURITY.md "dist/${PKG}/"
           cp -r skills "dist/${PKG}/skills"
+          cp -r scopesentry-plugins "dist/${PKG}/scopesentry-plugins"
+          mkdir -p "dist/${PKG}/scripts" "dist/${PKG}/docs/setup"
+          cp "scripts/setup-${{ matrix.os_label }}.sh" "dist/${PKG}/scripts/"
+          chmod +x "dist/${PKG}/scripts/setup-${{ matrix.os_label }}.sh"
+          cp "docs/setup/${{ matrix.os_label }}.md" "dist/${PKG}/docs/setup/"
           (cd dist && zip -r "${PKG}.zip" "${PKG}")
 
       - name: Package archive (Windows)
@@ -89,6 +94,10 @@ jobs:
           Copy-Item "target/${{ matrix.target }}/release/${{ matrix.bin }}" "dist/$pkg/"
           Copy-Item config.example.json, LICENSE, README.md, SECURITY.md "dist/$pkg/"
           Copy-Item -Recurse skills "dist/$pkg/skills"
+          Copy-Item -Recurse scopesentry-plugins "dist/$pkg/scopesentry-plugins"
+          New-Item -ItemType Directory -Force -Path "dist/$pkg/scripts", "dist/$pkg/docs/setup" | Out-Null
+          Copy-Item "scripts/setup-windows.ps1" "dist/$pkg/scripts/"
+          Copy-Item "docs/setup/windows.md" "dist/$pkg/docs/setup/"
           Compress-Archive -Path "dist/$pkg" -DestinationPath "dist/$pkg.zip" -Force
 
       - name: Upload artifact

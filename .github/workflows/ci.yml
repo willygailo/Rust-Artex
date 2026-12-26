@@ -40,3 +40,23 @@ jobs:
 
       - name: Run clippy
         run: cargo clippy --workspace --all-targets
+
+      - name: Validate setup scripts (Unix)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: bash -n scripts/setup-linux.sh scripts/setup-macos.sh
+
+      - name: Validate setup script (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path 'scripts/setup-windows.ps1'),
+            [ref]$null,
+            [ref]$errors
+          ) | Out-Null
+          if ($errors -and $errors.Count -gt 0) {
+            $errors | ForEach-Object { Write-Error $_.ToString() }
+            exit 1
+          }

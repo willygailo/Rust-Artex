@@ -74,6 +74,16 @@ impl SandboxManager {
         self.docker.is_some()
     }
 
+    /// Performs a short-timeout live daemon ping rather than relying on lazy client construction.
+    pub async fn is_docker_reachable(&self) -> bool {
+        let Some(docker) = self.docker.as_ref() else {
+            return false;
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(2), docker.ping())
+            .await
+            .is_ok_and(|res| res.is_ok())
+    }
+
     fn key(scope: &str, owner_id: &str) -> String {
         format!("{scope}:{owner_id}")
     }

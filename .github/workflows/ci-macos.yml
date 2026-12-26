@@ -25,3 +25,9 @@ jobs:
 
       - name: Run clippy
         run: cargo clippy --workspace --all-targets
+
+      - name: Validate macOS setup script
+        shell: bash
+        run: |
+          bash -n scripts/setup-macos.sh
+          ./scripts/setup-macos.sh --check-only || true

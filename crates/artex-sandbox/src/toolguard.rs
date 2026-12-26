@@ -531,18 +531,29 @@ mod tests {
 
     #[tokio::test]
     async fn executes_simple_command_and_enforces_timeout() {
-        let cfg = ToolGuardConfig {
+        let ok_cfg = ToolGuardConfig {
+            timeout_s: 10,
+            ..Default::default()
+        };
+        let ok = run_guarded_command("echo hello-rust", None, &ok_cfg)
+            .await
+            .expect("run");
+        assert!(
+            !ok.timed_out && !ok.memory_killed,
+            "simple command unexpectedly killed (timed_out={}, memory_killed={}, stderr={})",
+            ok.timed_out,
+            ok.memory_killed,
+            ok.stderr
+        );
+        assert_eq!(ok.exit_code, Some(0), "stderr={}", ok.stderr);
+        assert!(ok.stdout.contains("hello-rust"), "stdout={}", ok.stdout);
+
+        let timeout_cfg = ToolGuardConfig {
             timeout_s: 2,
             ..Default::default()
         };
-        let ok = run_guarded_command("echo hello-rust", None, &cfg)
-            .await
-            .expect("run");
-        assert_eq!(ok.exit_code, Some(0));
-        assert!(ok.stdout.contains("hello-rust"));
-
         let sleep_cmd = {
-            let (bin, _) = detect_shell(cfg.shell_override.as_deref());
+            let (bin, _) = detect_shell(timeout_cfg.shell_override.as_deref());
             let low = bin.to_ascii_lowercase();
             if low.contains("cmd") {
                 "ping -n 11 127.0.0.1 >nul"
@@ -552,9 +563,9 @@ mod tests {
                 "sleep 10"
             }
         };
-        let to = run_guarded_command(sleep_cmd, None, &cfg)
+        let to = run_guarded_command(sleep_cmd, None, &timeout_cfg)
             .await
             .expect("timeout");
-        assert!(to.timed_out);
+        assert!(to.timed_out, "expected timeout, stderr={}", to.stderr);
     }
 }
