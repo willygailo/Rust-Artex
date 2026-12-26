@@ -6,7 +6,7 @@
 
 Full Rust workspace port (`0.3.35`, Rust Edition 2024) of **ARTEX** — an AI-driven autonomous security assessment platform with the bundled Next.js static WebUI (`web-dist/`, 450 files served at runtime; override via `ARTEX_WEB_DIST_DIR`).
 
-**License:** [AGPL-3.0-only](LICENSE) · **Security:** [SECURITY.md](SECURITY.md) · **Maintainer:** [MAINTAINER.md](MAINTAINER.md) · **Contributors:** [CONTRIBUTORS.md](CONTRIBUTORS.md)
+**License:** [AGPL-3.0-only](LICENSE) · **Docs:** [docs/README.md](docs/README.md) · **Upgrade:** [docs/UPGRADE_GUIDE.md](docs/UPGRADE_GUIDE.md) · **Uninstall:** [DELETED-ARTEX.md](DELETED-ARTEX.md) · **Security:** [SECURITY.md](SECURITY.md) · **Maintainer:** [MAINTAINER.md](MAINTAINER.md) · **Contributors:** [CONTRIBUTORS.md](CONTRIBUTORS.md)
 
 > **Authorized Use Only:** Intended strictly for owned systems or explicitly authorized, non-destructive security testing and local research. See [SECURITY.md](SECURITY.md) for responsible disclosure guidance.
 
@@ -32,7 +32,10 @@ Full Rust workspace port (`0.3.35`, Rust Edition 2024) of **ARTEX** — an AI-dr
 | :--- | :--- |
 | [`Cargo.toml`](Cargo.toml) / [`Cargo.lock`](Cargo.lock) | Rust workspace manifest (Edition 2024, version `0.3.35`, `AGPL-3.0-only`) |
 | [`config.example.json`](config.example.json) | Sample PostgreSQL configuration file (copy to `config.json`) |
-| [`.github/workflows/`](.github/workflows/) | Cross-platform CI (`ci.yml`) and 5-target release packaging (`release.yml`) |
+| [`.github/workflows/`](.github/workflows/) | Cross-platform CI ([`ci.yml`](.github/workflows/ci.yml)), manual macOS CI ([`ci-macos.yml`](.github/workflows/ci-macos.yml)), 5-target release packaging ([`release.yml`](.github/workflows/release.yml)), and GHCR publish ([`publish-package.yml`](.github/workflows/publish-package.yml)) |
+| [`scripts/`](scripts/) | Dedicated OS setup scripts ([`setup-linux.sh`](scripts/setup-linux.sh), [`setup-macos.sh`](scripts/setup-macos.sh), [`setup-windows.ps1`](scripts/setup-windows.ps1)) and SHA-256 commit URL helper ([`gh-commits.sh`](scripts/gh-commits.sh)) |
+| [`docs/`](docs/README.md) | Docs hub, per-OS setup guides ([`docs/setup/`](docs/setup/linux.md)), [upgrade guide](docs/UPGRADE_GUIDE.md), assets, and parity specs (`docs/reverse-spec/`) |
+| [`DELETED-ARTEX.md`](DELETED-ARTEX.md) | Full uninstall, reset, and wipe guide for Linux, macOS, and Windows |
 | [`crates/`](crates/) | 14 workspace crates (binary `artex-rs` is in `crates/artex-bin`) |
 | [`web-dist/`](web-dist/) | 450 pre-exported Next.js static UI files served at runtime by [`crates/artex-server/src/webui.rs`](crates/artex-server/src/webui.rs) (override via `ARTEX_WEB_DIST_DIR`; also checks beside the executable) |
 | [`docs/assets/`](docs/assets/) | Project branding assets (README hero banner) |
@@ -46,7 +49,7 @@ Full Rust workspace port (`0.3.35`, Rust Edition 2024) of **ARTEX** — an AI-dr
 
 ```mermaid
 flowchart TB
-  UI["Optional Static WebUI (ARTEX_WEB_DIST_DIR / ./web-dist)"] --> SRV["artex-server (axum HTTP, SSE, JWT, Basic Auth)"]
+  UI["Bundled Static WebUI (web-dist/ | ARTEX_WEB_DIST_DIR)"] --> SRV["artex-server (axum HTTP, SSE, JWT, Basic Auth)"]
   MCP["External MCP Clients (POST /mcp)"] --> SRV
   SRV --> ENG["artex-engine (TaskEngine, EngineManager, Cron)"]
   ENG --> AG["artex-agent (roles and dual-graph toolset)"]
@@ -67,7 +70,7 @@ flowchart TB
 | Crate | Path | Responsibility |
 | :--- | :--- | :--- |
 | `artex-bin` | [`crates/artex-bin`](crates/artex-bin) | CLI entrypoint producing the `artex-rs` binary |
-| `artex-server` | [`crates/artex-server`](crates/artex-server) | Axum router, JWT & HTTP Basic Auth, SSE streams, `/mcp` server, GitHub release check, optional runtime `web-dist/` serving |
+| `artex-server` | [`crates/artex-server`](crates/artex-server) | Axum router, JWT & HTTP Basic Auth, SSE streams, `/mcp` server, GitHub release check, runtime `web-dist/` serving |
 | `artex-core` | [`crates/artex-core`](crates/artex-core) | Configuration & env overrides, secret/DSN redaction, HTTP User-Agent pool (20 browser UAs), password hashing, WebFetch, enrichment, shared types |
 | `artex-db` | [`crates/artex-db`](crates/artex-db) | PostgreSQL (`sqlx`, 63-table idempotent schema) and SQLite traffic store (`rusqlite`, 5 tables), scope matching, DSL & SQL splitting |
 | `artex-engine` | [`crates/artex-engine`](crates/artex-engine) | `TaskEngine`, `EngineManager`, stream events, and cron scheduler |
@@ -117,43 +120,70 @@ Each operating system has its own idempotent setup script and guide (never overw
 | **Linux** (`amd64`, `arm64`) | [`scripts/setup-linux.sh`](scripts/setup-linux.sh) (`--check-only` / `--auto-install`) | [`docs/setup/linux.md`](docs/setup/linux.md) |
 | **macOS** (`arm64`, `amd64`) | [`scripts/setup-macos.sh`](scripts/setup-macos.sh) (`--check-only` / `--auto-install`) | [`docs/setup/macos.md`](docs/setup/macos.md) |
 | **Windows** (`amd64`) | [`scripts/setup-windows.ps1`](scripts/setup-windows.ps1) (`-CheckOnly` / `-AutoInstall`) | [`docs/setup/windows.md`](docs/setup/windows.md) |
-| **Container (GHCR)** | `docker pull ghcr.io/willygailo/rust-artex:latest` | See [`docs/setup/linux.md`](docs/setup/linux.md#container-option-ghcr) |
+| **Container (GHCR)** | `docker pull ghcr.io/willygailo/rust-artex:latest` | See [`docs/setup/linux.md`](docs/setup/linux.md#alternative-a-docker-ghcr) |
 
-### Quick Build & Verify
+### Copy-Paste Quickstart (Step 1 → Step 4)
+
+> **Release zip note:** Prebuilt `v0.3.35` zips were built before `web-dist/` and setup-script fixes were merged into `main`. Clone `main` below (or use Docker `ghcr.io/willygailo/rust-artex:latest`) to get the bundled WebUI immediately until `v0.3.36` is released.
+
+**Linux (`amd64` / `arm64`)** — full guide: [`docs/setup/linux.md`](docs/setup/linux.md)
 
 ```bash
 git clone https://github.com/willygailo/Rust-Artex.git && cd Rust-Artex
-
-# Run the script for your OS:
-#   Linux:   ./scripts/setup-linux.sh --auto-install
-#   macOS:   ./scripts/setup-macos.sh --auto-install
-#   Windows: .\scripts\setup-windows.ps1 -AutoInstall
-
-# Or verify an existing build/binary without starting the server:
-./target/release/artex-rs --check-deps          # add --doctor-json for JSON output
+./scripts/setup-linux.sh --auto-install
+./target/release/artex-rs --allow-db --addr 0.0.0.0:8787 --proxy 127.0.0.1:8788
 ```
 
-Then start and open **`http://127.0.0.1:8787`** in your browser *(do **not** open `0.0.0.0:8787`)* — first launch opens the admin setup screen:
+**macOS (`arm64` / `amd64`)** — full guide: [`docs/setup/macos.md`](docs/setup/macos.md)
 
 ```bash
+git clone https://github.com/willygailo/Rust-Artex.git && cd Rust-Artex
+./scripts/setup-macos.sh --auto-install
 ./target/release/artex-rs --allow-db --addr 0.0.0.0:8787 --proxy 127.0.0.1:8788
-curl -sS http://127.0.0.1:8787/api/health
-curl -sS http://127.0.0.1:8787/api/v2/health/db
-curl -sS http://127.0.0.1:8787/api/v2/system/schema-health
 ```
 
-For newly added upgrade modules, v2 endpoints, and environment variables, see [`docs/UPGRADE_GUIDE.md`](docs/UPGRADE_GUIDE.md).
+**Windows (`amd64`, PowerShell)** — full guide: [`docs/setup/windows.md`](docs/setup/windows.md)
+
+```powershell
+git clone https://github.com/willygailo/Rust-Artex.git
+cd Rust-Artex
+.\scripts\setup-windows.ps1 -AutoInstall
+.\target\release\artex-rs.exe --allow-db --addr 0.0.0.0:8787 --proxy 127.0.0.1:8788
+```
+
+**Docker (GHCR, requires a reachable PostgreSQL)**
+
+```bash
+docker pull ghcr.io/willygailo/rust-artex:latest
+docker run --rm --network host -v artex-data:/data \
+  -e ARTEX_PG_DSN="postgres://artex:<STRONG_PASS>@127.0.0.1:5432/artex?sslmode=disable" \
+  ghcr.io/willygailo/rust-artex:latest
+```
+
+**Open the WebUI & verify** *(always use `127.0.0.1`, **not** `0.0.0.0`)*:
+
+- Browser: **`http://127.0.0.1:8787`** (first launch opens the admin setup screen)
+- Diagnostics: `./target/release/artex-rs --check-deps` *(add `--doctor-json` for JSON)*
+- Health check:
+  ```bash
+  curl -sS http://127.0.0.1:8787/api/health
+  curl -sS http://127.0.0.1:8787/api/v2/health/db
+  curl -sS http://127.0.0.1:8787/api/v2/system/schema-health
+  ```
+
+For updating after `git pull`, see [`docs/UPGRADE_GUIDE.md`](docs/UPGRADE_GUIDE.md). For resetting or uninstalling, see [`DELETED-ARTEX.md`](DELETED-ARTEX.md).
 
 ### Troubleshooting Common Errors
 
 | Symptom | Fix |
 | :--- | :--- |
-| `pool timed out while waiting for an open connection` | PostgreSQL is stopped or on another port. Run Step 4 (`pg_isready -h 127.0.0.1 -p 5432`) and confirm `"port"` in `config.json`. |
-| `password authentication failed for user "artex"` | `"password"` in `config.json` (or `ARTEX_PG_DSN`) does not match PostgreSQL. Re-run `ALTER USER artex WITH PASSWORD '<STRONG_PASS>';` and update Step 6. |
-| `database "artex" does not exist` | Run `CREATE DATABASE artex OWNER artex;` from Step 5. |
-| Old error message / missing flags after `git pull` | Rebuild the binary with `cargo build --release -p artex-bin` (Step 3). |
-| Custom frontend not showing | Confirm `./web-dist/index.html` exists (or set `ARTEX_WEB_DIST_DIR=/path/to/dist`); otherwise `artex-rs` falls back to API mode. Open `http://127.0.0.1:8787`, not `0.0.0.0:8787`. |
-| `address already in use` on `:8787` or `:8788` | Pass another `--addr` / `--proxy` port or stop the existing instance first. |
+| `pool timed out while waiting for an open connection` | PostgreSQL is stopped or on another port. Run `pg_isready -h 127.0.0.1 -p 5432` and verify `"port"` in `config.json`. |
+| `password authentication failed for user "artex"` | `"password"` in `config.json` (or `ARTEX_PG_DSN`) does not match PostgreSQL. Delete `config.json` and re-run your OS setup script with `--skip-build` / `-SkipBuild` (resets password via `ALTER ROLE`), or update it manually. |
+| `database "artex" does not exist` | Re-run your OS setup script (`./scripts/setup-linux.sh --skip-build`, `./scripts/setup-macos.sh --skip-build`, or `.\scripts\setup-windows.ps1 -SkipBuild`). |
+| `template database "template1" has a collation version mismatch` | Common after Kali Rolling / Arch glibc upgrades — see [`docs/setup/linux.md`](docs/setup/linux.md#troubleshooting). |
+| Old error message / missing flags after `git pull` | Rebuild with `cargo build --release --locked -p artex-bin` (see [`docs/UPGRADE_GUIDE.md`](docs/UPGRADE_GUIDE.md)). |
+| WebUI shows API Mode instead of dashboard | Confirm `./web-dist/index.html` exists (or set `ARTEX_WEB_DIST_DIR=/path/to/dist`). Open **`http://127.0.0.1:8787`**, not `0.0.0.0:8787`. |
+| `address already in use` on `:8787` or `:8788` | Stop the existing `artex-rs` instance or pass a different `--addr` / `--proxy`. |
 
 ### Test
 
@@ -169,7 +199,7 @@ Defined in [`crates/artex-bin/src/main.rs`](crates/artex-bin/src/main.rs):
 
 | Flag | Default | Description |
 | :--- | :--- | :--- |
-| `-a`, `--addr <ADDR>` | `0.0.0.0:8787` | HTTP server bind address (API + SSE + optional runtime WebUI) |
+| `-a`, `--addr <ADDR>` | `0.0.0.0:8787` | HTTP server bind address (bundled WebUI + API + SSE) |
 | `-p`, `--proxy <PROXY>` | `127.0.0.1:8788` | Traffic-recording MITM proxy bind address (empty string disables proxy spawn) |
 | `-c`, `--config <PATH>` | `./config.json` | Path to JSON config file |
 | `-d`, `--data <PATH>` | `./data` | Data directory override (SQLite traffic DB, CA certs, `jwt.key`, evidence, tasks) |

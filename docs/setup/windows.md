@@ -1,58 +1,147 @@
 # Rust-Artex Setup Guide — Windows
 
-Dedicated setup instructions for **Windows** (`amd64`, Windows PowerShell 5.1 or PowerShell 7+). For other operating systems, see [Linux](linux.md) or [macOS](macos.md).
+Copy-paste, step-by-step setup for **Windows** (`amd64`, Windows PowerShell 5.1 or PowerShell 7+). Other OSes: [Linux](linux.md) · [macOS](macos.md) · [Docs Hub](../README.md).
 
-## 4-Step Quickstart
+> **Note on `v0.3.35` Release Zips:** Prebuilt `v0.3.35` zip archives were built before `web-dist/` and the latest setup-script fixes were merged into `main`. Clone `main` below (or use the GHCR Docker image) to get the bundled WebUI immediately until `v0.3.36` is released.
+
+---
+
+## Step 1: Allow Local Scripts & Install MSVC Build Tools *(One-Time)*
+
+If PowerShell blocks `.ps1` scripts, allow locally signed/created scripts for your user:
 
 ```powershell
-# 1. Clone
-git clone https://github.com/willygailo/Rust-Artex.git
-cd Rust-Artex
-
-# 2. Audit only (optional) or install missing packages via winget, start PostgreSQL, write restricted config.json, build, verify
-.\scripts\setup-windows.ps1 -CheckOnly
-.\scripts\setup-windows.ps1 -AutoInstall
-
-# Optional: also install api-recon puppeteer-core deps and/or @playwright/cli
-.\scripts\setup-windows.ps1 -AutoInstall -WithSkillsDeps -WithPlaywright
-
-# 3. Start Rust-Artex (set $env:ANTHROPIC_API_KEY or $env:OPENAI_API_KEY for agent runs)
-.\target\release\artex-rs.exe --allow-db --addr 0.0.0.0:8787 --proxy 127.0.0.1:8788
-
-# 4. Open the WebUI in your browser (do NOT use 0.0.0.0:8787):
-#    http://127.0.0.1:8787
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 ```
 
-First launch shows the initial setup screen to create your admin password (stored in PostgreSQL). `web-dist\` is bundled in the repo, Docker image, and release zips and served automatically at runtime.
+Building from source requires **MSVC C++ Build Tools** (skip if using a prebuilt release zip):
 
-Parameters: `-CheckOnly`, `-AutoInstall`, `-Yes`, `-SkipBuild`, `-WithSkillsDeps`, `-WithPlaywright`, `-PgPort`, `-PgDb`, `-PgUser`.
+```powershell
+winget install --id Microsoft.VisualStudio.2022.BuildTools --exact `
+  --override "--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+```
 
-## Prerequisites & MSVC C++ Build Tools
+Open a **new** PowerShell window after Build Tools finishes installing.
 
-- **winget** (App Installer from Microsoft Store) is required for `-AutoInstall`.
-- Building from source requires **MSVC C++ Build Tools**:
-  ```powershell
-  winget install --id Microsoft.VisualStudio.2022.BuildTools --exact `
-    --override "--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
-  ```
-  Open a new PowerShell window after installation before re-running `setup-windows.ps1`.
-- **PostgreSQL role/DB creation:** If `$env:PGPASSWORD` is set for the `postgres` superuser when running `setup-windows.ps1`, the script creates the `artex` role and database automatically without prompting. Otherwise it writes `config.json` (with user-restricted `icacls` permissions) and prints the two `psql.exe` commands to run once.
+## Step 2: Clone the Repository
 
-## Prebuilt Release Archive
+```powershell
+git clone https://github.com/willygailo/Rust-Artex.git
+cd Rust-Artex
+```
 
-Download `artex-rs-<version>-windows-amd64.zip` from GitHub Releases, extract it, and run:
+## Step 3: Run the Windows Setup Script
+
+Installs missing packages via `winget` (`Git.Git`, `Rustlang.Rustup`, `PostgreSQL.PostgreSQL.17`), starts the `postgresql*` service, writes user-restricted `config.json` (`icacls`), builds `artex-rs.exe`, and runs `--check-deps`:
+
+```powershell
+.\scripts\setup-windows.ps1 -AutoInstall
+```
+
+*(If you already set the `postgres` superuser password during PostgreSQL install, setting `$env:PGPASSWORD` first lets the script create the `artex` role and database automatically without prompting:)*
+
+```powershell
+$env:PGPASSWORD = "<YOUR_POSTGRES_SUPERUSER_PASSWORD>"
+.\scripts\setup-windows.ps1 -AutoInstall
+Remove-Item Env:PGPASSWORD
+```
+
+*(Optional read-only check before installing: `.\scripts\setup-windows.ps1 -CheckOnly`.)*
+
+*(Optional skill helpers — only run if you need headless browser harvesting or Playwright CLI:)*
+
+```powershell
+.\scripts\setup-windows.ps1 -SkipBuild -WithSkillsDeps -WithPlaywright
+```
+
+If you skipped `$env:PGPASSWORD`, run the two `psql.exe` commands printed by the script once (using the password written to `config.json`, or run with `-PgPort` if not on `5432`):
+
+```powershell
+& 'C:\Program Files\PostgreSQL\17\bin\psql.exe' -U postgres -h 127.0.0.1 -p 5432 -c "CREATE ROLE artex WITH LOGIN PASSWORD '<password-from-config.json>';"
+& 'C:\Program Files\PostgreSQL\17\bin\psql.exe' -U postgres -h 127.0.0.1 -p 5432 -c "CREATE DATABASE artex OWNER artex;"
+```
+
+## Step 4: Set an LLM API Key *(Optional)* & Start Rust-Artex
+
+```powershell
+# Optional for UI; required for agent runs (replace <YOUR_KEY>)
+$env:ANTHROPIC_API_KEY = "<YOUR_KEY>"
+# or: $env:OPENAI_API_KEY = "<YOUR_KEY>"
+
+.\target\release\artex-rs.exe --allow-db --addr 0.0.0.0:8787 --proxy 127.0.0.1:8788
+```
+
+## Step 5: Open the WebUI & Verify
+
+Open **`http://127.0.0.1:8787`** in your browser *(do **not** open `0.0.0.0:8787`)* and create your admin password on the initial setup screen.
+
+Or open and verify from a second PowerShell window:
+
+```powershell
+Start-Process "http://127.0.0.1:8787"
+curl.exe -sS http://127.0.0.1:8787/api/health
+curl.exe -sS http://127.0.0.1:8787/api/v2/health/db
+curl.exe -sS http://127.0.0.1:8787/api/v2/system/schema-health
+```
+
+Expected: `/api/v2/health/db` returns `"ok":true,"status":"connected"` and `/api/v2/system/schema-health` reports `63` PostgreSQL tables and `5` SQLite traffic tables.
+
+---
+
+## Alternative A: Docker Desktop (GHCR)
+
+If PostgreSQL runs on your Windows host, Docker Desktop resolves it via `host.docker.internal`:
+
+```powershell
+docker pull ghcr.io/willygailo/rust-artex:latest
+docker run --rm -p 8787:8787 -v artex-data:/data `
+  -e ARTEX_PG_DSN="postgres://artex:<STRONG_PASS>@host.docker.internal:5432/artex?sslmode=disable" `
+  ghcr.io/willygailo/rust-artex:latest
+```
+
+Then open **`http://127.0.0.1:8787`**.
+
+## Alternative B: Prebuilt Release Zip
+
+Download `artex-rs-<version>-windows-amd64.zip` from GitHub Releases, extract it, `cd` into the extracted folder, and run:
 
 ```powershell
 .\scripts\setup-windows.ps1 -SkipBuild -AutoInstall
+.\artex-rs.exe --allow-db --addr 0.0.0.0:8787 --proxy 127.0.0.1:8788
 ```
 
-## Manual Verification
+*(Parameters supported by [`scripts/setup-windows.ps1`](../../scripts/setup-windows.ps1): `-CheckOnly`, `-AutoInstall`, `-Yes`, `-SkipBuild`, `-WithSkillsDeps`, `-WithPlaywright`, `-PgPort`, `-PgDb`, `-PgUser`.)*
 
-```powershell
-.\target\release\artex-rs.exe --check-deps
-.\target\release\artex-rs.exe --allow-db --addr 0.0.0.0:8787 --proxy 127.0.0.1:8788
-curl.exe -sS http://127.0.0.1:8787/api/v2/health/db
-```
+---
+
+## Daily Operations
+
+- **Check dependencies anytime:**
+  ```powershell
+  .\target\release\artex-rs.exe --check-deps
+  ```
+- **Stop the server:** Press `Ctrl+C` in the PowerShell window running `artex-rs.exe`, or:
+  ```powershell
+  Stop-Process -Name 'artex-rs' -Force -ErrorAction SilentlyContinue
+  ```
+- **Update after `git pull`:** See [Upgrade Guide](../UPGRADE_GUIDE.md).
+- **Uninstall / wipe data:** See [DELETED-ARTEX.md](../../DELETED-ARTEX.md).
+
+---
+
+## Troubleshooting
+
+| Symptom | Fix |
+| :--- | :--- |
+| `running scripts is disabled on this system` | Run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` (Step 1). |
+| `linker 'link.exe' not found` | Install MSVC C++ Build Tools (Step 1), open a new PowerShell window, and re-run `setup-windows.ps1`. |
+| `Access is denied` starting `postgresql*` service | Run PowerShell **as Administrator** once to start the service: `Start-Service postgresql*`. |
+| `psql.exe` not found | Pass full path `& 'C:\Program Files\PostgreSQL\17\bin\psql.exe'` (adjust version number if `16` or `18`). |
+| `password authentication failed for user "artex"` | Match the `"password"` in `config.json` with PostgreSQL via `ALTER ROLE artex WITH LOGIN PASSWORD '<password>';`. |
+| `address already in use` on `:8787` or `:8788` | Run `Stop-Process -Name 'artex-rs' -Force` or pass a different `--addr` / `--proxy`. |
+| Browser fails to open `0.0.0.0:8787` | Open **`http://127.0.0.1:8787`** instead (`0.0.0.0` is only the server bind address). |
+
+---
 
 ## Notes
 

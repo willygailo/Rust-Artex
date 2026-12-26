@@ -1,4 +1,67 @@
-# Rust-Artex Additive Major Upgrade Guide
+# Rust-Artex Upgrade Guide
+
+Quick links: [Docs Hub](README.md) · [Linux Setup](setup/linux.md) · [macOS Setup](setup/macos.md) · [Windows Setup](setup/windows.md) · [Uninstall / Wipe](../DELETED-ARTEX.md)
+
+## How to Upgrade (Step 1 → End)
+
+Your `config.json`, `data/`, and PostgreSQL database stay intact — schema updates run idempotently on startup (`63` PostgreSQL tables, `5` SQLite traffic tables). Always back up `config.json` and `data/` before major upgrades.
+
+### Linux / macOS (Source Build)
+
+```bash
+# 1. Stop running server
+pkill -TERM -x artex-rs || true
+
+# 2. Pull latest code & rebuild with locked dependencies
+git pull --ff-only
+cargo build --release --locked -p artex-bin
+
+# 3. Verify dependencies (read-only)
+./target/release/artex-rs --check-deps
+
+# 4. Start server and open http://127.0.0.1:8787
+./target/release/artex-rs --allow-db --addr 0.0.0.0:8787 --proxy 127.0.0.1:8788
+```
+
+### Windows (PowerShell, Source Build)
+
+```powershell
+# 1. Stop running server
+Stop-Process -Name 'artex-rs' -Force -ErrorAction SilentlyContinue
+
+# 2. Pull latest code & rebuild with locked dependencies
+git pull --ff-only
+cargo build --release --locked -p artex-bin
+
+# 3. Verify dependencies (read-only)
+.\target\release\artex-rs.exe --check-deps
+
+# 4. Start server and open http://127.0.0.1:8787
+.\target\release\artex-rs.exe --allow-db --addr 0.0.0.0:8787 --proxy 127.0.0.1:8788
+```
+
+### Docker (GHCR)
+
+```bash
+docker pull ghcr.io/willygailo/rust-artex:latest
+# Stop your old container, then start a new one reusing the same `-v artex-data:/data` volume
+docker run --rm --network host -v artex-data:/data \
+  -e ARTEX_PG_DSN="postgres://artex:<STRONG_PASS>@127.0.0.1:5432/artex?sslmode=disable" \
+  ghcr.io/willygailo/rust-artex:latest
+```
+
+*(On macOS / Windows Docker Desktop, replace `--network host` and `127.0.0.1` with `-p 8787:8787` and `host.docker.internal`.)*
+
+### Prebuilt Release Zip
+
+1. Stop the running `artex-rs` process.
+2. Download and extract the newer `artex-rs-<version>-<os>-<arch>.zip` from GitHub Releases.
+3. Copy your existing `config.json` and `data/` into the new folder (or pass `--config` / `--data`).
+4. Run `./artex-rs --check-deps`, then start `artex-rs` and open **`http://127.0.0.1:8787`**.
+
+---
+
+## Additive Major Upgrade Reference
 
 This upgrade is **100% additive**: zero existing files were deleted, zero existing public structs/functions/CLI flags/tests were removed, and the bundled `web-dist/` WebUI is served at runtime (`ARTEX_WEB_DIST_DIR`, `./web-dist`, or `<exe_dir>/web-dist`). Zero new external crates were added (reusing only dependencies already locked in `Cargo.toml` / `Cargo.lock`).
 
