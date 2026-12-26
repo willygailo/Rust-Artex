@@ -17,7 +17,7 @@ Full Rust workspace port (`0.3.35`, Rust Edition 2024) of **ARTEX** — an AI-dr
 - This repository contains the **14-crate Rust workspace** (`crates/`), reverse-engineered parity specifications (`docs/reverse-spec/`), bundled agent skills (`skills/`), and staged ScopeSentry plugins (`scopesentry-plugins/`). Static `web-dist/` assets are not bundled in the repository; the server runs cleanly in **API mode** out of the box and optionally serves a custom frontend from `./web-dist` or `ARTEX_WEB_DIST_DIR` at runtime.
 
 - **Go/Docker source files are not in this repository** (`install.sh`, `build.sh`, `dev.sh`, `update.sh`, `start.sh`, `docker-compose.yml`, `source-artex/`, and `web/` are not present here). Build and run using Cargo and the `artex-rs` binary described below.
-- **Partial HTTP route parity:** Core routes listed under [Implemented Endpoints](#implemented-endpoints) are wired in [`crates/artex-server/src/router.rs`](crates/artex-server/src/router.rs). Remaining `/api/*` paths fall through to HTTP `501 Not Implemented` with `"spec_ref": "docs/reverse-spec/exact_http_routes.txt"` (348 routes cataloged).
+- **HTTP route parity:** Core routes and additive domain routers under [`crates/artex-server/src/routes/`](crates/artex-server/src/routes/) are wired in [`crates/artex-server/src/router.rs`](crates/artex-server/src/router.rs) (`300` `.route()` definitions total, plus `/api/v2/*` endpoints). Any remaining unmatched `/api/*` paths fall through to HTTP `501 Not Implemented` with `"spec_ref": "docs/reverse-spec/exact_http_routes.txt"` (348 routes cataloged).
 - **Runtime behaviors to note:**
   - `GET /api/system/metrics` reports the active OS enforcement backend dynamically: `proc_tree_rss_sampling` (Linux), `ps_tree_rss_sampling` (macOS), or `windows_job_object_memory_limit` (Windows).
   - `GET /api/update/check` queries `willygailo/Rust-Artex` releases by default (override via `ARTEX_UPDATE_REPO`), expecting `artex-rs-{version}-{os}-{arch}.zip`.
@@ -269,7 +269,7 @@ Defined in [`crates/artex-bin/src/main.rs`](crates/artex-bin/src/main.rs):
 
 | Flag | Default | Description |
 | :--- | :--- | :--- |
-| `-a`, `--addr <ADDR>` | `0.0.0.0:8787` | HTTP server bind address (API + SSE + embedded WebUI) |
+| `-a`, `--addr <ADDR>` | `0.0.0.0:8787` | HTTP server bind address (API + SSE + optional runtime WebUI) |
 | `-p`, `--proxy <PROXY>` | `127.0.0.1:8788` | Traffic-recording MITM proxy bind address (empty string disables proxy spawn) |
 | `-c`, `--config <PATH>` | `./config.json` | Path to JSON config file |
 | `-d`, `--data <PATH>` | `./data` | Data directory override (SQLite traffic DB, CA certs, `jwt.key`, evidence, tasks) |
@@ -290,6 +290,12 @@ Verified in [`crates/artex-core/src/config.rs`](crates/artex-core/src/config.rs)
 | `ARTEX_PG_DSN` | Built from `database.*` | Full PostgreSQL connection URI override |
 | `ARTEX_DATA_DIR` | `./data` | Runtime data directory (overridden by `--data`) |
 | `ARTEX_SKILL_DIR` | `./skills` | Directory scanned for `*/SKILL.md` skills |
+| `ARTEX_PLUGINS_DIR` | `./scopesentry-plugins` | Directory containing `manifest.json` and staged ScopeSentry plugins |
+| `ARTEX_WEB_DIST_DIR` | `./web-dist` | Optional static frontend directory served at runtime (API mode when absent) |
+| `ARTEX_ALLOW_PRIVATE_TARGETS` | `false` | Set `1`/`true` to allow RFC1918/loopback targets on `POST /api/v2/repeater/*` (link-local metadata stays blocked) |
+| `ARTEX_RATE_LIMIT_LOGIN_PER_MIN` | `20` | Token-bucket rate limit on `POST /api/auth/login` |
+| `ARTEX_RATE_LIMIT_REPEATER_PER_MIN` | `120` | Token-bucket rate limit on `POST /api/v2/repeater/*` |
+| `ARTEX_RATE_LIMIT_MCP_PER_MIN` | `120` | Token-bucket rate limit per source IP on `POST /mcp` |
 | `ARTEX_JWT_KEY_DIR` | `<data_dir>` | Directory holding `jwt.key` |
 | `ARTEX_GATEWAY_TOKEN` | — | Optional gateway authentication token |
 | `ARTEX_LLM_PROVIDER` | — | Default LLM provider name |
@@ -325,13 +331,14 @@ Defined in [`crates/artex-server/src/router.rs`](crates/artex-server/src/router.
 | Streams | `GET /api/logs/stream`, `GET /api/exploration/activity/stream` | Server-Sent Events (SSE); disable buffering on reverse proxies |
 | Tasks | `GET /api/tasks`, `GET /api/tasks/{id}`, `POST /api/tasks/{id}/control`, `POST /api/tasks/{id}/resume` | Task listing, inspection, and lifecycle control |
 | Companies & Assets | `GET`/`POST /api/companies`, `DELETE /api/companies/{id}`, `GET /api/assets`, `GET /api/assets/counts` | Asset graph and company management |
-| Findings | `GET /api/exploration/findings`, `GET /api/exploration/findings/export` | Finding list and Markdown/CSV export |
+| Findings | `GET /api/exploration/findings`, `GET /api/exploration/findings/export`, `GET /api/v2/findings/export` | Finding list plus `md`, `csv`, `json`, `html`, and `sarif` (2.1.0) exports |
 | Traffic | `GET`/`DELETE /api/traffic`, `DELETE /api/traffic/all`, `GET /api/traffic/hosts`, `GET /api/traffic/exchange` | SQLite-backed MITM traffic inspection |
 | Skills & Agents | `GET /api/skills`, `GET /api/agents` | Loads `SKILL.md` entries from `ARTEX_SKILL_DIR` and built-in agent roles |
 | Intercept | `GET /api/intercept/pending`, `POST /api/intercept/pending/{id}/decide` | Approval queue and decisions |
 | Sandbox, Proxy & Repeater | `GET /api/sandbox/status`, `GET /api/proxy/routes`, `GET /api/proxy/blacklist`, `POST /api/repeater/send` | Runtime sandbox, proxy routing/egress rules, HTTP repeater |
 | Settings & Ops | `GET`/`PUT /api/settings`, `GET /api/notify/meta`, `GET /api/system/backup/status`, `GET /api/sync/scopesentry/status`, `GET`/`PUT /api/mcp-server/settings`, `GET /api/update/check` | Configuration, status metadata, and release check |
-| MCP Server | `POST /mcp` | Stateless Streamable HTTP JSON-RPC (`initialize`, `tools/list`, `tools/call`) |
+| Ops & V2 Extensions | `GET /api/v2/system/schema-health`, `GET /api/v2/metrics/prometheus`, `GET /api/v2/plugins`, `GET /api/v2/evidence/snapshots`, `GET /api/v2/traffic/stats`, `POST /api/v2/repeater/{send,batch,diff}` | Schema health (`63` PG / `5` SQLite), Prometheus metrics, plugin manifest & SHA-256 verification, evidence checks, SSRF-guarded Repeater v2 |
+| MCP Server | `POST /mcp` | Stateless Streamable HTTP JSON-RPC (`initialize`, `tools/list`, `tools/call`; `11/11` advertised tools) |
 | Fallback | `/api/{*rest}` | Returns HTTP `501 Not Implemented` referencing `docs/reverse-spec/exact_http_routes.txt` |
 
 ### MCP Server (`POST /mcp`)
