@@ -17,12 +17,16 @@ Step-by-step instructions to completely remove **installed**, **extracted**, or 
 | Backup binary (if swapped) | `artex-rs.old` (`artex-rs.old.exe`) | `selfupdate::backup_path` |
 | Rust build cache | `target/` | Cargo build output (often several GB) |
 | Configuration file | `./config.json` (or `--config <PATH>`) | User-created PostgreSQL & settings JSON |
-| Runtime data directory | `./data/` (or `--data <PATH>` / `ARTEX_DATA_DIR`) | Contains `jwt.key`, `evidence/`, `tasks/`, `sessions/`, `archives/`, `traffic/` |
+| Runtime data directory | `./data/` (or `--data <PATH>` / `ARTEX_DATA_DIR`) | Contains `jwt.key`, `evidence/`, `tasks/`, `sessions/`, `archives/`, `traffic/`, `restored/` |
+| Evidence store | `<data_dir>/evidence/blobs/`, `<data_dir>/evidence/snapshots/` | SHA-256 request/response snapshots & exported ZIP bundles |
 | JWT signing key | `<data_dir>/jwt.key` (or `ARTEX_JWT_KEY_DIR/jwt.key`) | Auto-generated on startup (`0o600` on Unix) |
-| SQLite traffic DB | `<data_dir>/traffic/traffic.db` (+ `-wal` / `-shm`) | MITM proxy traffic history |
+| SQLite traffic DB | `<data_dir>/traffic/traffic.db` (+ `-wal` / `-shm`) | MITM proxy traffic history (`5` tables) |
 | Local MITM CA cert & key | `<data_dir>/traffic/ca/artex-ca.crt`, `artex-ca.key` | Common Name: `ARTEX Local Recording CA` (`0o600` key on Unix) |
+| Exported backups | `artex-backup.tar.zst` (wherever saved) | Logical JSONL + `data/` + `skills/` archive (`jwt.key`, `*.tmp`, `llm_profiles`, and `api_tokens` excluded) |
 | Skills directory | `./skills/` (or `ARTEX_SKILL_DIR`) | Bundled or custom `*/SKILL.md` directories |
-| Optional PostgreSQL DB | Database `artex` (and optional role `artex`) | Only if you configured PostgreSQL |
+| ScopeSentry plugins dir | `./scopesentry-plugins/` (or `ARTEX_PLUGINS_DIR`) | `32` staged plugin archives + `manifest.json` |
+| Optional custom static WebUI | `./web-dist/` (or `ARTEX_WEB_DIST_DIR`) | Not bundled in repo; only present if you added a custom frontend |
+| PostgreSQL DB **(required)** | Database `artex` (`63` tables) and role `artex` | Mandatory in `--allow-db` mode on self-hosted instances |
 | Optional Docker sandboxes | Containers matching `artex-sbx-*`, image `ruoji6/artex-sandbox:latest` | Only if sandbox mode + Docker were used |
 | Optional OS trust store entry | `ARTEX Local Recording CA` | Only if you manually trusted `artex-ca.crt` |
 | Optional shell env vars | `ARTEX_*`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` | Only remove variables you set solely for `artex-rs` |
@@ -77,24 +81,24 @@ New-Item -ItemType Directory -Force -Path "$HOME\artex-final-backup" | Out-Null
 Copy-Item -Recurse -Force .\config.json, .\data "$HOME\artex-final-backup\" -ErrorAction SilentlyContinue
 ```
 
-*(If you also want a PostgreSQL dump, run `pg_dump -U artex artex > artex-backup.sql` before dropping the database.)*
+*(If you also want a PostgreSQL dump, run `pg_dump -U artex -p 5432 artex > artex-backup.sql` or download `GET /api/system/backup/export` before dropping the database. Note: `.tar.zst` exports exclude `jwt.key`, `*.tmp`, `llm_profiles`, and `api_tokens`.)*
 
 ### B. Optional: Drop Dedicated PostgreSQL Database & Role
 
 > [!WARNING]
-> Only run this if the `artex` database (and `artex` role) are used **exclusively** by ARTEX. Verify with `psql -l` first.
+> PostgreSQL is **required** to run `artex-rs` (`--allow-db`). Only drop the `artex` database (and `artex` role) if you are uninstalling ARTEX or resetting it, and confirm nothing else shares them via `psql -l`. If multiple PostgreSQL versions are installed (e.g. `17` on `5433` and `18` on `5432`), pass the matching `-p <PORT>`.
 
 ```bash
 # List databases to double-check before dropping
-psql -h 127.0.0.1 -U postgres -l
+psql -h 127.0.0.1 -p 5432 -U postgres -l
 
 # Terminate active sessions and drop the database (and role, if dedicated)
-psql -h 127.0.0.1 -U postgres -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'artex' AND pid <> pg_backend_pid();"
-psql -h 127.0.0.1 -U postgres -c "DROP DATABASE IF EXISTS artex;"
-psql -h 127.0.0.1 -U postgres -c "DROP ROLE IF EXISTS artex;"
+psql -h 127.0.0.1 -p 5432 -U postgres -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'artex' AND pid <> pg_backend_pid();"
+psql -h 127.0.0.1 -p 5432 -U postgres -c "DROP DATABASE IF EXISTS artex;"
+psql -h 127.0.0.1 -p 5432 -U postgres -c "DROP ROLE IF EXISTS artex;"
 ```
 
-*(On Linux systems using peer auth, prefix with `sudo -u postgres psql ...` instead of `-h 127.0.0.1 -U postgres`.)*
+*(On Linux systems using peer auth, use `sudo -u postgres psql -p 5432 ...` instead of `-h 127.0.0.1 -p 5432 -U postgres`.)*
 
 ### C. Optional: Remove Docker Sandbox Containers & Image
 
@@ -149,8 +153,8 @@ ls -ld target config.json data artex-rs.old 2>/dev/null || true
 # 2) Delete build output and runtime state
 rm -rf target config.json data artex-rs.old
 
-# Also delete custom paths if you used ARTEX_DATA_DIR / ARTEX_JWT_KEY_DIR / --config
-# rm -rf /path/to/custom-data /path/to/custom-jwt-dir /path/to/custom-config.json
+# Also delete custom paths if you used ARTEX_DATA_DIR / ARTEX_JWT_KEY_DIR / ARTEX_WEB_DIST_DIR / --config
+# rm -rf /path/to/custom-data /path/to/custom-jwt-dir /path/to/custom-web-dist /path/to/custom-config.json
 ```
 
 #### Windows PowerShell (run inside your `Rust-Artex` directory)
@@ -178,12 +182,12 @@ ARTEX_DIR="/path/to/Rust-Artex"
 # 1) Preview the target directory first!
 ls -la "$ARTEX_DIR"
 
-# 2) Remove the entire directory (includes binary, target/, data/, config.json, skills/)
+# 2) Remove the entire directory (includes binary, target/, data/, config.json, skills/, scopesentry-plugins/)
 rm -rf "$ARTEX_DIR"
 
 # 3) If you copied artex-rs into a bin directory or set custom dirs, remove them too:
 # rm -f /usr/local/bin/artex-rs ~/.local/bin/artex-rs
-# rm -rf /path/to/custom-ARTEX_DATA_DIR /path/to/custom-ARTEX_JWT_KEY_DIR /path/to/custom-ARTEX_SKILL_DIR
+# rm -rf /path/to/custom-ARTEX_DATA_DIR /path/to/custom-ARTEX_JWT_KEY_DIR /path/to/custom-ARTEX_SKILL_DIR /path/to/custom-ARTEX_PLUGINS_DIR /path/to/custom-ARTEX_WEB_DIST_DIR
 ```
 
 *(If you also kept a legacy local `./artex` binary inside a different folder, delete that file explicitly as well.)*
@@ -212,10 +216,14 @@ Remove only variables you configured specifically for `artex-rs` from your shell
 - `ARTEX_PG_DSN`
 - `ARTEX_DATA_DIR`
 - `ARTEX_SKILL_DIR`
+- `ARTEX_PLUGINS_DIR`
+- `ARTEX_WEB_DIST_DIR`
 - `ARTEX_JWT_KEY_DIR`
 - `ARTEX_GATEWAY_TOKEN`
 - `ARTEX_LLM_PROVIDER`, `ARTEX_LLM_MODEL`, `ARTEX_LLM_BASE_URL`, `ARTEX_LLM_PROXY`
 - `ARTEX_HTTP_USER_AGENT`
+- `ARTEX_ALLOW_PRIVATE_TARGETS`
+- `ARTEX_RATE_LIMIT_LOGIN_PER_MIN`, `ARTEX_RATE_LIMIT_REPEATER_PER_MIN`, `ARTEX_RATE_LIMIT_MCP_PER_MIN`
 - `ARTEX_TOOL_MEMORY_LIMIT_MB`, `ARTEX_TOOL_TIMEOUT_S`, `ARTEX_TOOL_PIDS_LIMIT`, `ARTEX_TOOL_CGROUP_PARENT`
 - `ARTEX_SHELL`, `ARTEX_UPDATE_REPO`
 - `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` *(only if unused by other tools)*
@@ -224,9 +232,12 @@ In the current shell session:
 
 ```bash
 # Linux / macOS
-unset ARTEX_PG_DSN ARTEX_DATA_DIR ARTEX_SKILL_DIR ARTEX_JWT_KEY_DIR ARTEX_GATEWAY_TOKEN \
+unset ARTEX_PG_DSN ARTEX_DATA_DIR ARTEX_SKILL_DIR ARTEX_PLUGINS_DIR ARTEX_WEB_DIST_DIR \
+  ARTEX_JWT_KEY_DIR ARTEX_GATEWAY_TOKEN \
   ARTEX_LLM_PROVIDER ARTEX_LLM_MODEL ARTEX_LLM_BASE_URL ARTEX_LLM_PROXY \
-  ARTEX_HTTP_USER_AGENT ARTEX_TOOL_MEMORY_LIMIT_MB ARTEX_TOOL_TIMEOUT_S \
+  ARTEX_HTTP_USER_AGENT ARTEX_ALLOW_PRIVATE_TARGETS \
+  ARTEX_RATE_LIMIT_LOGIN_PER_MIN ARTEX_RATE_LIMIT_REPEATER_PER_MIN ARTEX_RATE_LIMIT_MCP_PER_MIN \
+  ARTEX_TOOL_MEMORY_LIMIT_MB ARTEX_TOOL_TIMEOUT_S \
   ARTEX_TOOL_PIDS_LIMIT ARTEX_TOOL_CGROUP_PARENT ARTEX_SHELL ARTEX_UPDATE_REPO
 ```
 
