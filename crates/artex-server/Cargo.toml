@@ -1,0 +1,47 @@
+[package]
+name = "artex-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+artex-core = { path = "../artex-core" }
+artex-db = { path = "../artex-db" }
+artex-evidence = { path = "../artex-evidence" }
+artex-traffic = { path = "../artex-traffic" }
+artex-intercept = { path = "../artex-intercept" }
+artex-sandbox = { path = "../artex-sandbox" }
+norma-rs = { path = "../norma-rs" }
+artex-agent = { path = "../artex-agent" }
+artex-notify = { path = "../artex-notify" }
+artex-report = { path = "../artex-report" }
+artex-sync = { path = "../artex-sync" }
+artex-engine = { path = "../artex-engine" }
+tokio.workspace = true
+tokio-stream.workspace = true
+futures.workspace = true
+axum.workspace = true
+axum-extra.workspace = true
+tower.workspace = true
+tower-http.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+jsonwebtoken.workspace = true
+chrono.workspace = true
+uuid.workspace = true
+base64.workspace = true
+hex.workspace = true
+ipnetwork.workspace = true
+rust-embed.workspace = true
+mime_guess.workspace = true
+reqwest.workspace = true
+semver.workspace = true
+sha2.workspace = true
+tracing.workspace = true
+sqlx.workspace = true
+dashmap.workspace = true
+walkdir.workspace = true
+zip.workspace = true
+
+[lints]
+workspace = true

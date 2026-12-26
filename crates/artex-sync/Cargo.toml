@@ -1,0 +1,22 @@
+[package]
+name = "artex-sync"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+artex-core = { path = "../artex-core" }
+artex-db = { path = "../artex-db" }
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+reqwest.workspace = true
+tar.workspace = true
+zstd.workspace = true
+walkdir.workspace = true
+chrono.workspace = true
+sha2.workspace = true
+hex.workspace = true
+
+[lints]
+workspace = true

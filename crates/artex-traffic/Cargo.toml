@@ -1,0 +1,31 @@
+[package]
+name = "artex-traffic"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+artex-core = { path = "../artex-core" }
+artex-db = { path = "../artex-db" }
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+http-body-util.workspace = true
+bytes.workspace = true
+rcgen.workspace = true
+rustls.workspace = true
+tokio-rustls.workspace = true
+rustls-pemfile.workspace = true
+ipnetwork.workspace = true
+dashmap.workspace = true
+uuid.workspace = true
+chrono.workspace = true
+tracing.workspace = true
+reqwest.workspace = true
+url.workspace = true
+libc.workspace = true
+
+[lints]
+workspace = true

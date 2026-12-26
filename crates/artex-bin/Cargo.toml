@@ -1,0 +1,25 @@
+[package]
+name = "artex-bin"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "artex-rs"
+path = "src/main.rs"
+
+[dependencies]
+artex-core = { path = "../artex-core" }
+artex-db = { path = "../artex-db" }
+artex-evidence = { path = "../artex-evidence" }
+artex-traffic = { path = "../artex-traffic" }
+artex-server = { path = "../artex-server" }
+tokio.workspace = true
+axum.workspace = true
+clap.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+anyhow.workspace = true
+
+[lints]
+workspace = true

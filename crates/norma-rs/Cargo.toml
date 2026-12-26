@@ -1,0 +1,25 @@
+[package]
+name = "norma-rs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+artex-core = { path = "../artex-core" }
+artex-sandbox = { path = "../artex-sandbox" }
+tokio.workspace = true
+tokio-util.workspace = true
+futures.workspace = true
+async-trait.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_yaml.workspace = true
+reqwest.workspace = true
+tracing.workspace = true
+chrono.workspace = true
+uuid.workspace = true
+walkdir.workspace = true
+dashmap.workspace = true
+
+[lints]
+workspace = true

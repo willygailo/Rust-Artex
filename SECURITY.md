@@ -10,7 +10,7 @@ assessments** on systems you own or have explicit written permission to test.
 Please **do not** open public GitHub issues for security vulnerabilities.
 
 1. Use **GitHub Security Advisories** (**Security → Report a vulnerability**) on
-   `willygailo/artex-0.7.2-linux-arm64` (preferred), or contact the maintainer
+   `willygailo/Rust-Artex` (preferred), or contact the maintainer
    privately via [MAINTAINER.md](MAINTAINER.md).
 2. Include clear reproduction steps, affected component/version, impact, and
    redacted logs only — **never include `.env`, API keys, `jwt.key`, or real

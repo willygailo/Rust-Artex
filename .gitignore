@@ -19,6 +19,9 @@ scopesentry-docker/data/
 # Prebuilt release binary (54 MB linux/arm64; remove line to track)
 /artex
 
+# Rust build artifacts
+target/
+
 # Logs & temporary files
 *.log
 artex.log
