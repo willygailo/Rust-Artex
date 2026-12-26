@@ -6,6 +6,8 @@
 !crates/**
 !skills/
 !skills/**
+!web-dist/
+!web-dist/**
 !scopesentry-plugins/
 !scopesentry-plugins/**
 !config.example.json

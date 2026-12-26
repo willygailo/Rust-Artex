@@ -289,8 +289,16 @@ if [[ -x "$BIN_PATH" ]]; then
   "$BIN_PATH" --print-version
   "$BIN_PATH" --check-deps
   echo ""
-  echo "Start server with:"
-  echo "  ${BIN_PATH} --allow-db --addr 0.0.0.0:8787 --proxy 127.0.0.1:8788"
+  if [[ -f "web-dist/index.html" ]]; then
+    echo "WebUI bundle: ready (./web-dist)"
+  else
+    echo "note: ./web-dist not found; server will start in API mode unless ARTEX_WEB_DIST_DIR is set."
+  fi
+  echo ""
+  echo "1. Start server:"
+  echo "     ${BIN_PATH} --allow-db --addr 0.0.0.0:8787 --proxy 127.0.0.1:8788"
+  echo "2. Open WebUI in your browser (do NOT use 0.0.0.0:8787):"
+  echo "     http://127.0.0.1:8787"
 else
   echo "warning: binary not found at ${BIN_PATH}." >&2
   exit 1

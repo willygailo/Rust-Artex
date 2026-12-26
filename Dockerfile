@@ -19,6 +19,7 @@ RUN apt-get update \
 WORKDIR /app
 
 COPY --from=builder /src/target/release/artex-rs /usr/local/bin/artex-rs
+COPY --chown=artex:artex web-dist /app/web-dist
 COPY --chown=artex:artex skills /app/skills
 COPY --chown=artex:artex scopesentry-plugins /app/scopesentry-plugins
 COPY --chown=artex:artex config.example.json LICENSE README.md SECURITY.md /app/

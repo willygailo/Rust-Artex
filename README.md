@@ -4,7 +4,7 @@
 
 # Rust-Artex
 
-Full Rust workspace port (`0.3.35`, Rust Edition 2024) of **ARTEX** — an AI-driven autonomous security assessment backend (API/SSE/MCP server with optional runtime `web-dist/` static UI serving via `ARTEX_WEB_DIST_DIR`).
+Full Rust workspace port (`0.3.35`, Rust Edition 2024) of **ARTEX** — an AI-driven autonomous security assessment platform with the bundled Next.js static WebUI (`web-dist/`, 450 files served at runtime; override via `ARTEX_WEB_DIST_DIR`).
 
 **License:** [AGPL-3.0-only](LICENSE) · **Security:** [SECURITY.md](SECURITY.md) · **Maintainer:** [MAINTAINER.md](MAINTAINER.md) · **Contributors:** [CONTRIBUTORS.md](CONTRIBUTORS.md)
 
@@ -14,7 +14,7 @@ Full Rust workspace port (`0.3.35`, Rust Edition 2024) of **ARTEX** — an AI-dr
 
 ## Status & Scope Notes
 
-- This repository contains the **14-crate Rust workspace** (`crates/`), reverse-engineered parity specifications (`docs/reverse-spec/`), bundled agent skills (`skills/`), and staged ScopeSentry plugins (`scopesentry-plugins/`). Static `web-dist/` assets are not bundled in the repository; the server runs cleanly in **API mode** out of the box and optionally serves a custom frontend from `./web-dist` or `ARTEX_WEB_DIST_DIR` at runtime.
+- This repository contains the **14-crate Rust workspace** (`crates/`), the **bundled static WebUI** (`web-dist/`, 450 files served automatically at runtime), reverse-engineered parity specifications (`docs/reverse-spec/`), bundled agent skills (`skills/`), and staged ScopeSentry plugins (`scopesentry-plugins/`). Override the UI folder anytime with `ARTEX_WEB_DIST_DIR` (if absent, `/` falls back to an API-mode status page).
 
 - **Go/Docker source files are not in this repository** (`install.sh`, `build.sh`, `dev.sh`, `update.sh`, `start.sh`, `docker-compose.yml`, `source-artex/`, and `web/` are not present here). Build and run using Cargo and the `artex-rs` binary described below.
 - **HTTP route parity:** Core routes and additive domain routers under [`crates/artex-server/src/routes/`](crates/artex-server/src/routes/) are wired in [`crates/artex-server/src/router.rs`](crates/artex-server/src/router.rs) (`300` `.route()` definitions total, plus `/api/v2/*` endpoints). Any remaining unmatched `/api/*` paths fall through to HTTP `501 Not Implemented` with `"spec_ref": "docs/reverse-spec/exact_http_routes.txt"` (348 routes cataloged).
@@ -34,7 +34,7 @@ Full Rust workspace port (`0.3.35`, Rust Edition 2024) of **ARTEX** — an AI-dr
 | [`config.example.json`](config.example.json) | Sample PostgreSQL configuration file (copy to `config.json`) |
 | [`.github/workflows/`](.github/workflows/) | Cross-platform CI (`ci.yml`) and 5-target release packaging (`release.yml`) |
 | [`crates/`](crates/) | 14 workspace crates (binary `artex-rs` is in `crates/artex-bin`) |
-| `web-dist/` *(optional runtime)* | Not bundled in repo; drop static UI files here (or set `ARTEX_WEB_DIST_DIR`) for runtime serving by [`crates/artex-server/src/webui.rs`](crates/artex-server/src/webui.rs) |
+| [`web-dist/`](web-dist/) | 450 pre-exported Next.js static UI files served at runtime by [`crates/artex-server/src/webui.rs`](crates/artex-server/src/webui.rs) (override via `ARTEX_WEB_DIST_DIR`; also checks beside the executable) |
 | [`docs/assets/`](docs/assets/) | Project branding assets (README hero banner) |
 | [`docs/reverse-spec/`](docs/reverse-spec/) | Parity reference files (`artex_go_files.txt`, `artex_symbols.txt`, `exact_http_routes.txt`, `webui_manifest.json`) |
 | [`skills/`](skills/) | 9 agent skill definitions (`*/SKILL.md`) loaded dynamically from `ARTEX_SKILL_DIR` (default `./skills`) |
@@ -133,7 +133,7 @@ git clone https://github.com/willygailo/Rust-Artex.git && cd Rust-Artex
 ./target/release/artex-rs --check-deps          # add --doctor-json for JSON output
 ```
 
-Then start and check health endpoints (API mode unless `./web-dist` or `ARTEX_WEB_DIST_DIR` is present):
+Then start and open **`http://127.0.0.1:8787`** in your browser *(do **not** open `0.0.0.0:8787`)* — first launch opens the admin setup screen:
 
 ```bash
 ./target/release/artex-rs --allow-db --addr 0.0.0.0:8787 --proxy 127.0.0.1:8788
@@ -152,7 +152,7 @@ For newly added upgrade modules, v2 endpoints, and environment variables, see [`
 | `password authentication failed for user "artex"` | `"password"` in `config.json` (or `ARTEX_PG_DSN`) does not match PostgreSQL. Re-run `ALTER USER artex WITH PASSWORD '<STRONG_PASS>';` and update Step 6. |
 | `database "artex" does not exist` | Run `CREATE DATABASE artex OWNER artex;` from Step 5. |
 | Old error message / missing flags after `git pull` | Rebuild the binary with `cargo build --release -p artex-bin` (Step 3). |
-| Custom frontend not showing | Place static files in `./web-dist` or set `ARTEX_WEB_DIST_DIR=/path/to/dist`; otherwise `artex-rs` runs in API mode. |
+| Custom frontend not showing | Confirm `./web-dist/index.html` exists (or set `ARTEX_WEB_DIST_DIR=/path/to/dist`); otherwise `artex-rs` falls back to API mode. Open `http://127.0.0.1:8787`, not `0.0.0.0:8787`. |
 | `address already in use` on `:8787` or `:8788` | Pass another `--addr` / `--proxy` port or stop the existing instance first. |
 
 ### Test
@@ -193,7 +193,7 @@ Verified in [`crates/artex-core/src/config.rs`](crates/artex-core/src/config.rs)
 | `ARTEX_DATA_DIR` | `./data` | Runtime data directory (overridden by `--data`) |
 | `ARTEX_SKILL_DIR` | `./skills` | Directory scanned for `*/SKILL.md` skills |
 | `ARTEX_PLUGINS_DIR` | `./scopesentry-plugins` | Directory containing `manifest.json` and staged ScopeSentry plugins |
-| `ARTEX_WEB_DIST_DIR` | `./web-dist` | Optional static frontend directory served at runtime (API mode when absent) |
+| `ARTEX_WEB_DIST_DIR` | `./web-dist` (or `<exe_dir>/web-dist`) | Static WebUI directory served at runtime (falls back to API mode when absent) |
 | `ARTEX_ALLOW_PRIVATE_TARGETS` | `false` | Set `1`/`true` to allow RFC1918/loopback targets on `POST /api/v2/repeater/*` (link-local metadata stays blocked) |
 | `ARTEX_RATE_LIMIT_LOGIN_PER_MIN` | `20` | Token-bucket rate limit on `POST /api/auth/login` |
 | `ARTEX_RATE_LIMIT_REPEATER_PER_MIN` | `120` | Token-bucket rate limit on `POST /api/v2/repeater/*` |

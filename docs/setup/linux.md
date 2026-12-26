@@ -2,18 +2,27 @@
 
 Dedicated setup instructions for **Linux** (`amd64` / `arm64`). For other operating systems, see [macOS](macos.md) or [Windows](windows.md).
 
-## Automated Setup (`scripts/setup-linux.sh`)
+## 4-Step Quickstart
 
 ```bash
-# 1. Read-only audit (makes no changes)
-./scripts/setup-linux.sh --check-only
+# 1. Clone
+git clone https://github.com/willygailo/Rust-Artex.git && cd Rust-Artex
 
-# 2. Install missing build tools + PostgreSQL, create role/DB + config.json (0600), build, verify
+# 2. Audit only (optional) or install build tools + PostgreSQL, create role/DB + config.json (0600), build, verify
+./scripts/setup-linux.sh --check-only
 ./scripts/setup-linux.sh --auto-install
 
 # Optional: also install api-recon puppeteer-core deps and/or @playwright/cli
 ./scripts/setup-linux.sh --auto-install --with-skills-deps --with-playwright
+
+# 3. Start Rust-Artex (set ANTHROPIC_API_KEY or OPENAI_API_KEY for agent runs)
+./target/release/artex-rs --allow-db --addr 0.0.0.0:8787 --proxy 127.0.0.1:8788
+
+# 4. Open the WebUI in your browser (do NOT use 0.0.0.0:8787):
+#    http://127.0.0.1:8787
 ```
+
+First launch shows the initial setup screen to create your admin password (stored in PostgreSQL). `web-dist/` is bundled in the repo, Docker image, and release zips and served automatically at runtime.
 
 Flags: `--check-only`, `--auto-install`, `-y`/`--yes`, `--skip-build` (for prebuilt release archives), `--with-skills-deps`, `--with-playwright`, `--pg-port`, `--pg-db`, `--pg-user`.
 
