@@ -52,6 +52,19 @@ sudo pg_ctlcluster 18 main start   # adjust version to match your target port
 
 Pass `--pg-port 5433` to `setup-linux.sh` if using a non-default port.
 
+## Troubleshooting: glibc Collation Version Mismatch (Kali Rolling / Arch / Debian Testing)
+
+After an OS glibc upgrade, PostgreSQL may refuse `CREATE DATABASE` with `template database "template1" has a collation version mismatch`. `scripts/setup-linux.sh` detects this and offers to refresh it, or you can run manually:
+
+```bash
+sudo -u postgres psql -d postgres -p 5432 -v ON_ERROR_STOP=1 \
+  -c "REINDEX DATABASE postgres;" \
+  -c "ALTER DATABASE postgres REFRESH COLLATION VERSION;"
+sudo -u postgres psql -d template1 -p 5432 -v ON_ERROR_STOP=1 \
+  -c "REINDEX DATABASE template1;" \
+  -c "ALTER DATABASE template1 REFRESH COLLATION VERSION;"
+```
+
 ## Manual Verification
 
 ```bash

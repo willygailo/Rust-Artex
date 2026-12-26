@@ -251,12 +251,41 @@ run_as_postgres() {
 
 if [[ ! -f "config.json" ]]; then
   echo "Creating PostgreSQL role '${PG_USER}', database '${PG_DB}', and config.json (0600)..."
+  # Detect glibc collation version mismatch (common on Kali Rolling / Arch / Debian Testing)
+  COLL_SQL="SELECT datname FROM pg_database WHERE datname IN ('postgres','template1') AND datcollversion IS DISTINCT FROM pg_database_collation_actual_version(oid);"
+  if [[ -n "$SUDO" ]]; then
+    COLL_MISMATCH="$($SUDO -u postgres psql -d postgres -p "$PG_PORT" -tAc "$COLL_SQL" 2>/dev/null || true)"
+  else
+    COLL_MISMATCH="$(run_as_postgres "psql -d postgres -p ${PG_PORT} -tAc \"${COLL_SQL}\"" 2>/dev/null || true)"
+  fi
+  if [[ -n "$COLL_MISMATCH" ]]; then
+    echo "warning: PostgreSQL collation version mismatch detected on: $(echo "$COLL_MISMATCH" | tr '\n' ' ')" >&2
+    if confirm "Refresh collation version (REINDEX + ALTER DATABASE ... REFRESH COLLATION VERSION) on postgres/template1?"; then
+      for sysdb in postgres template1; do
+        if echo "$COLL_MISMATCH" | grep -qx "$sysdb"; then
+          if [[ -n "$SUDO" ]]; then
+            $SUDO -u postgres psql -d "$sysdb" -p "$PG_PORT" -v ON_ERROR_STOP=1 \
+              -c "REINDEX DATABASE ${sysdb};" \
+              -c "ALTER DATABASE ${sysdb} REFRESH COLLATION VERSION;" >/dev/null
+          else
+            run_as_postgres "psql -d ${sysdb} -p ${PG_PORT} -v ON_ERROR_STOP=1 -c \"REINDEX DATABASE ${sysdb};\" -c \"ALTER DATABASE ${sysdb} REFRESH COLLATION VERSION;\"" >/dev/null
+          fi
+        fi
+      done
+    else
+      echo "Fix manually before re-running setup-linux.sh (see docs/setup/linux.md)." >&2
+      exit 1
+    fi
+  fi
+
   DB_PASS="$(gen_password)"
   SQL_PAYLOAD="$(cat <<SQL
 DO \$\$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${PG_USER}') THEN
     CREATE ROLE ${PG_USER} WITH LOGIN PASSWORD '${DB_PASS}';
+  ELSE
+    ALTER ROLE ${PG_USER} WITH LOGIN PASSWORD '${DB_PASS}';
   END IF;
 END
 \$\$;
@@ -316,6 +345,8 @@ BIN_PATH="./artex-rs"
 if [[ "$SKIP_BUILD" -eq 0 ]]; then
   echo "Building artex-rs (release, --locked)..."
   cargo build --release --locked -p artex-bin
+  BIN_PATH="./target/release/artex-rs"
+elif [[ ! -x "$BIN_PATH" && -x "./target/release/artex-rs" ]]; then
   BIN_PATH="./target/release/artex-rs"
 fi
 
