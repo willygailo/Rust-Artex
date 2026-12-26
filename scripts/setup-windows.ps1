@@ -206,7 +206,11 @@ if ($pgServices) {
   foreach ($svc in $pgServices) {
     if ($svc.Status -ne 'Running') {
       Write-Host "Starting Windows service '$($svc.Name)'..."
-      Start-Service -Name $svc.Name
+      try {
+        Start-Service -Name $svc.Name
+      } catch {
+        Write-Warning "Could not start '$($svc.Name)' (try running PowerShell as Administrator): $($_.Exception.Message)"
+      }
     }
   }
 }
@@ -295,8 +299,16 @@ if (Test-Path $binPath) {
   & $binPath --print-version
   & $binPath --check-deps
   Write-Host ''
-  Write-Host 'Start server with:'
-  Write-Host "  $binPath --allow-db --addr 0.0.0.0:8787 --proxy 127.0.0.1:8788"
+  if (Test-Path 'web-dist\index.html') {
+    Write-Host 'WebUI bundle: ready (.\web-dist)'
+  } else {
+    Write-Host 'note: .\web-dist not found; server will start in API mode unless ARTEX_WEB_DIST_DIR is set.'
+  }
+  Write-Host ''
+  Write-Host '1. Start server:'
+  Write-Host "     $binPath --allow-db --addr 0.0.0.0:8787 --proxy 127.0.0.1:8788"
+  Write-Host '2. Open WebUI in your browser (do NOT use 0.0.0.0:8787):'
+  Write-Host '     http://127.0.0.1:8787'
 } else {
   throw "Binary not found at $binPath."
 }

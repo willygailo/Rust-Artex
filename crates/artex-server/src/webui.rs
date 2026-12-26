@@ -2,9 +2,9 @@ use axum::http::{StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use std::path::{Component, Path, PathBuf};
 
-/// Preserved symbol for compatibility after removing the bundled `web-dist/` directory.
-/// Static WebUI files are now served optionally at runtime from `ARTEX_WEB_DIST_DIR`
-/// (default `./web-dist`); when absent, the server runs cleanly in API-only mode.
+/// Serves the bundled Next.js static WebUI (`web-dist/`) at runtime.
+/// Resolution order: `ARTEX_WEB_DIST_DIR` -> `./web-dist` -> `<exe_dir>/web-dist`.
+/// Falls back cleanly to a self-contained API-only status page if absent.
 pub struct WebAssets;
 
 const API_ONLY_HTML: &str = r#"<!DOCTYPE html>
@@ -36,11 +36,24 @@ const API_ONLY_HTML: &str = r#"<!DOCTYPE html>
 </html>"#;
 
 fn resolved_web_dist_dir() -> PathBuf {
-    std::env::var("ARTEX_WEB_DIST_DIR")
-        .ok()
-        .filter(|s| !s.trim().is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("web-dist"))
+    if let Ok(v) = std::env::var("ARTEX_WEB_DIST_DIR")
+        && !v.trim().is_empty()
+    {
+        return PathBuf::from(v);
+    }
+    let cwd_dir = PathBuf::from("web-dist");
+    if cwd_dir.is_dir() {
+        return cwd_dir;
+    }
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        let beside_exe = dir.join("web-dist");
+        if beside_exe.is_dir() {
+            return beside_exe;
+        }
+    }
+    cwd_dir
 }
 
 fn safe_web_join(root: &Path, rel: &str) -> Option<PathBuf> {
@@ -54,7 +67,7 @@ fn safe_web_join(root: &Path, rel: &str) -> Option<PathBuf> {
     Some(root.join(p))
 }
 
-/// Serves an optional static WebUI directory at runtime (`ARTEX_WEB_DIST_DIR` or `./web-dist`),
+/// Serves the bundled static WebUI directory at runtime (`ARTEX_WEB_DIST_DIR`, `./web-dist`, or `<exe_dir>/web-dist`),
 /// falling back to a self-contained API-only status page when no static bundle is present.
 pub async fn serve_webui(uri: Uri) -> Response {
     let root = resolved_web_dist_dir();

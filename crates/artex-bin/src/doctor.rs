@@ -234,18 +234,29 @@ pub async fn run_check(cfg: &Config, as_json: bool) -> anyhow::Result<bool> {
         ),
     });
 
-    let web_dist_dir = std::env::var("ARTEX_WEB_DIST_DIR")
-        .ok()
-        .filter(|s| !s.trim().is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| cfg.base_dir.join("web-dist"));
+    let web_dist_dir = if let Ok(v) = std::env::var("ARTEX_WEB_DIST_DIR")
+        && !v.trim().is_empty()
+    {
+        PathBuf::from(v)
+    } else {
+        let base_candidate = cfg.base_dir.join("web-dist");
+        if base_candidate.join("index.html").is_file() {
+            base_candidate
+        } else if let Some(exe_dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf))
+            && exe_dir.join("web-dist").join("index.html").is_file()
+        {
+            exe_dir.join("web-dist")
+        } else {
+            base_candidate
+        }
+    };
     let web_ok = web_dist_dir.join("index.html").is_file();
     items.push(CheckItem {
         name: "web_dist",
         required: false,
         ok: web_ok,
         detail: if web_ok {
-            format!("{} (static UI enabled)", web_dist_dir.display())
+            format!("{} (WebUI enabled -> http://127.0.0.1:8787)", web_dist_dir.display())
         } else {
             format!("{} absent (API mode)", web_dist_dir.display())
         },
