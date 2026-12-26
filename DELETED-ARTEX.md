@@ -1,6 +1,6 @@
 # Full Uninstall & Wipe Guide (`Rust-Artex`)
 
-Step-by-step instructions to completely remove **installed**, **extracted**, or **source-built** copies of `Rust-Artex` (`artex-rs`) and its runtime state on **Linux**, **macOS**, and **Windows**.
+Step-by-step instructions to completely remove **installed**, **extracted**, **Docker/GHCR**, or **source-built** copies of `Rust-Artex` (`artex-rs`) and its runtime state on **Linux**, **macOS**, and **Windows**.
 
 > [!CAUTION]
 > **Destructive operation:** The full-wipe commands permanently delete `artex-rs` binaries, build artifacts (`target/`), local configuration (`config.json`), signing keys (`jwt.key`), MITM CA files (`artex-ca.crt` / `artex-ca.key`), recorded traffic (`traffic.db`), evidence snapshots, tasks, archives, and (if you run the optional database/Docker steps) your PostgreSQL `artex` database and `artex-sbx-*` containers.
@@ -25,7 +25,10 @@ Step-by-step instructions to completely remove **installed**, **extracted**, or 
 | Exported backups | `artex-backup.tar.zst` (wherever saved) | Logical JSONL + `data/` + `skills/` archive (`jwt.key`, `*.tmp`, `llm_profiles`, and `api_tokens` excluded) |
 | Skills directory | `./skills/` (or `ARTEX_SKILL_DIR`) | Bundled or custom `*/SKILL.md` directories |
 | ScopeSentry plugins dir | `./scopesentry-plugins/` (or `ARTEX_PLUGINS_DIR`) | `32` staged plugin archives + `manifest.json` |
-| Optional custom static WebUI | `./web-dist/` (or `ARTEX_WEB_DIST_DIR`) | Not bundled in repo; only present if you added a custom frontend |
+| Bundled static WebUI (`web-dist/`) | `./web-dist/` (or `<exe_dir>/web-dist` / `ARTEX_WEB_DIST_DIR`) | `450` pre-exported Next.js static UI files bundled in the repo, GHCR image, and release zips (served at runtime; falls back to API mode if absent) |
+| OS setup scripts & guides | `scripts/setup-linux.sh`, `scripts/setup-macos.sh`, `scripts/setup-windows.ps1`, `docs/setup/` | Tracked in repo; matching OS pair is bundled in each release archive |
+| Optional skill JS dependencies | `skills/api-recon/scripts/node_modules/`, global `@playwright/cli` | Created only if `--with-skills-deps` / `-WithSkillsDeps` or `--with-playwright` / `-WithPlaywright` was run |
+| GHCR container image & volume | `ghcr.io/willygailo/rust-artex` (+ Docker volume `artex-data`) | Only if you pulled/ran the published container package |
 | PostgreSQL DB **(required)** | Database `artex` (`63` tables) and role `artex` | Mandatory in `--allow-db` mode on self-hosted instances |
 | Optional Docker sandboxes | Containers matching `artex-sbx-*`, image `ruoji6/artex-sandbox:latest` | Only if sandbox mode + Docker were used |
 | Optional OS trust store entry | `ARTEX Local Recording CA` | Only if you manually trusted `artex-ca.crt` |
@@ -98,16 +101,21 @@ psql -h 127.0.0.1 -p 5432 -U postgres -c "DROP DATABASE IF EXISTS artex;"
 psql -h 127.0.0.1 -p 5432 -U postgres -c "DROP ROLE IF EXISTS artex;"
 ```
 
-*(On Linux systems using peer auth, use `sudo -u postgres psql -p 5432 ...` instead of `-h 127.0.0.1 -p 5432 -U postgres`.)*
+*(On Linux systems using peer auth, use `sudo -u postgres psql -p 5432 ...` instead of `-h 127.0.0.1 -p 5432 -U postgres`. On Windows, if `psql` is not on `PATH`, run `& 'C:\Program Files\PostgreSQL\17\bin\psql.exe'` with the matching version folder.)*
 
-### C. Optional: Remove Docker Sandbox Containers & Image
+### C. Optional: Remove GHCR Container, Data Volume & Sandbox Containers/Image
 
 ```bash
-# Preview ARTEX sandbox containers only
+# Preview ARTEX sandbox containers and any running rust-artex container
 docker ps -a --filter "name=^/artex-sbx-"
+docker ps -a --filter "ancestor=ghcr.io/willygailo/rust-artex:latest"
 
-# Remove matching containers
+# Remove matching sandbox containers
 docker ps -aq --filter "name=^/artex-sbx-" | xargs -r docker rm -f
+
+# Remove GHCR image and named volume (only if you ran the Docker package)
+docker volume rm artex-data 2>/dev/null || true
+docker image rm ghcr.io/willygailo/rust-artex:latest ghcr.io/willygailo/rust-artex:0.3.35 2>/dev/null || true
 
 # Remove the sandbox image (only if nothing else uses it)
 docker image rm ruoji6/artex-sandbox:latest || true
@@ -117,6 +125,8 @@ docker image rm ruoji6/artex-sandbox:latest || true
 # Windows (PowerShell)
 $ids = docker ps -aq --filter "name=^/artex-sbx-"
 if ($ids) { docker rm -f $ids }
+docker volume rm artex-data
+docker image rm ghcr.io/willygailo/rust-artex:latest ghcr.io/willygailo/rust-artex:0.3.35
 docker image rm ruoji6/artex-sandbox:latest
 ```
 
@@ -136,35 +146,51 @@ Only needed if you manually imported `<data_dir>/traffic/ca/artex-ca.crt` (`ARTE
   certutil -delstore Root "ARTEX Local Recording CA"
   ```
 
+### E. Optional: Remove Opt-In Skill Node Dependencies
+
+Only needed if you ran `--with-skills-deps` / `-WithSkillsDeps` or `--with-playwright` / `-WithPlaywright`:
+
+```bash
+# Linux / macOS
+rm -rf skills/api-recon/scripts/node_modules
+npm uninstall -g @playwright/cli || true
+```
+
+```powershell
+# Windows (PowerShell)
+Remove-Item -Recurse -Force skills\api-recon\scripts\node_modules -ErrorAction SilentlyContinue
+npm.cmd uninstall -g '@playwright/cli'
+```
+
 ---
 
 ## Step 3: Choose What to Wipe on Disk
 
 ### Option 1 — Quick Wipe (Keep Source Code, Delete Build & Runtime Data)
 
-Use this if you want to keep the cloned repo (`Rust-Artex/`) and only wipe compiled binaries, `config.json`, and runtime state.
+Use this if you want to keep the cloned repo (`Rust-Artex/`, including tracked `web-dist/`, `skills/`, `scopesentry-plugins/`, and `scripts/`) and only wipe compiled binaries, `config.json`, and runtime state.
 
 #### Linux / macOS (run inside your `Rust-Artex` directory)
 
 ```bash
 # 1) Preview what will be deleted
-ls -ld target config.json data artex-rs.old 2>/dev/null || true
+ls -ld target config.json data artex-rs.old skills/api-recon/scripts/node_modules 2>/dev/null || true
 
-# 2) Delete build output and runtime state
-rm -rf target config.json data artex-rs.old
+# 2) Delete build output and runtime state (keeps tracked web-dist/ intact)
+rm -rf target config.json data artex-rs.old skills/api-recon/scripts/node_modules
 
-# Also delete custom paths if you used ARTEX_DATA_DIR / ARTEX_JWT_KEY_DIR / ARTEX_WEB_DIST_DIR / --config
-# rm -rf /path/to/custom-data /path/to/custom-jwt-dir /path/to/custom-web-dist /path/to/custom-config.json
+# Also delete custom paths if you used ARTEX_DATA_DIR / ARTEX_JWT_KEY_DIR / --config / custom ARTEX_WEB_DIST_DIR
+# rm -rf /path/to/custom-data /path/to/custom-jwt-dir /path/to/custom-config.json /path/to/custom-web-dist
 ```
 
 #### Windows PowerShell (run inside your `Rust-Artex` directory)
 
 ```powershell
 # 1) Preview what will be deleted
-Get-Item target, config.json, data, artex-rs.old.exe -ErrorAction SilentlyContinue
+Get-Item target, config.json, data, artex-rs.old.exe, skills\api-recon\scripts\node_modules -ErrorAction SilentlyContinue
 
-# 2) Delete build output and runtime state
-Remove-Item -Recurse -Force target, config.json, data, artex-rs.old.exe -ErrorAction SilentlyContinue
+# 2) Delete build output and runtime state (keeps tracked web-dist\ intact)
+Remove-Item -Recurse -Force target, config.json, data, artex-rs.old.exe, skills\api-recon\scripts\node_modules -ErrorAction SilentlyContinue
 ```
 
 ---
@@ -182,7 +208,7 @@ ARTEX_DIR="/path/to/Rust-Artex"
 # 1) Preview the target directory first!
 ls -la "$ARTEX_DIR"
 
-# 2) Remove the entire directory (includes binary, target/, data/, config.json, skills/, scopesentry-plugins/)
+# 2) Remove the entire directory (includes binary, target/, web-dist/, data/, config.json, scripts/, skills/, scopesentry-plugins/)
 rm -rf "$ARTEX_DIR"
 
 # 3) If you copied artex-rs into a bin directory or set custom dirs, remove them too:
@@ -268,6 +294,8 @@ which artex-rs 2>/dev/null || echo "OK: artex-rs not on PATH"
 test ! -d "/path/to/Rust-Artex" && echo "OK: directory removed"
 env | grep '^ARTEX_' || echo "OK: no ARTEX_ env vars in current shell"
 docker ps -a --filter "name=^/artex-sbx-" 2>/dev/null || true
+docker images ghcr.io/willygailo/rust-artex 2>/dev/null || true
+docker volume ls --filter "name=^artex-data$" 2>/dev/null || true
 ```
 
 ### Windows (PowerShell)
@@ -277,6 +305,9 @@ Get-Process -Name 'artex-rs' -ErrorAction SilentlyContinue
 Get-Command artex-rs -ErrorAction SilentlyContinue
 Test-Path "C:\path\to\Rust-Artex"
 Get-ChildItem Env:ARTEX_* -ErrorAction SilentlyContinue
+docker ps -a --filter "name=^/artex-sbx-"
+docker images ghcr.io/willygailo/rust-artex
+docker volume ls --filter "name=^artex-data$"
 ```
 
 Expected results: no running `artex-rs` processes, no binary on `PATH`, target directory returns missing/`False`, no leftover `ARTEX_*` variables in the shell, and no leftover `artex-sbx-*` containers.
