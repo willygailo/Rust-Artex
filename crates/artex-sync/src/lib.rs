@@ -24,7 +24,7 @@ mod tests {
 
         let archive = tmp.join("backup.tar.zst");
         let manifest = BackupManifest {
-            app_version: "0.3.35".into(),
+            app_version: artex_core::APP_VERSION.into(),
             created_at: "2026-12-26T00:00:00Z".into(),
             table_count: 63,
             includes_data_dir: true,

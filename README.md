@@ -4,7 +4,7 @@
 
 # Rust-Artex
 
-Full Rust workspace port (`0.3.35`, Rust Edition 2024) of **ARTEX** — an AI-driven autonomous security assessment platform with the bundled Next.js static WebUI (`web-dist/`, 450 files served at runtime; override via `ARTEX_WEB_DIST_DIR`).
+Full Rust workspace port (`0.3.36`, Rust Edition 2024) of **ARTEX** — an AI-driven autonomous security assessment platform with the bundled Next.js static WebUI (`web-dist/`, 450 files served at runtime; override via `ARTEX_WEB_DIST_DIR`).
 
 **License:** [AGPL-3.0-only](LICENSE) · **Docs:** [docs/README.md](docs/README.md) · **Upgrade:** [docs/UPGRADE_GUIDE.md](docs/UPGRADE_GUIDE.md) · **Uninstall:** [DELETED-ARTEX.md](DELETED-ARTEX.md) · **Security:** [SECURITY.md](SECURITY.md) · **Maintainer:** [MAINTAINER.md](MAINTAINER.md) · **Contributors:** [CONTRIBUTORS.md](CONTRIBUTORS.md)
 
@@ -30,7 +30,7 @@ Full Rust workspace port (`0.3.35`, Rust Edition 2024) of **ARTEX** — an AI-dr
 
 | Path | Description |
 | :--- | :--- |
-| [`Cargo.toml`](Cargo.toml) / [`Cargo.lock`](Cargo.lock) | Rust workspace manifest (Edition 2024, version `0.3.35`, `AGPL-3.0-only`) |
+| [`Cargo.toml`](Cargo.toml) / [`Cargo.lock`](Cargo.lock) | Rust workspace manifest (Edition 2024, version `0.3.36`, `AGPL-3.0-only`) |
 | [`config.example.json`](config.example.json) | Sample PostgreSQL configuration file (copy to `config.json`) |
 | [`.github/workflows/`](.github/workflows/) | Cross-platform CI ([`ci.yml`](.github/workflows/ci.yml)), manual macOS CI ([`ci-macos.yml`](.github/workflows/ci-macos.yml)), 5-target release packaging ([`release.yml`](.github/workflows/release.yml)), and GHCR publish ([`publish-package.yml`](.github/workflows/publish-package.yml)) |
 | [`scripts/`](scripts/) | Dedicated OS setup scripts ([`setup-linux.sh`](scripts/setup-linux.sh), [`setup-macos.sh`](scripts/setup-macos.sh), [`setup-windows.ps1`](scripts/setup-windows.ps1)) and SHA-256 commit URL helper ([`gh-commits.sh`](scripts/gh-commits.sh)) |
@@ -124,8 +124,6 @@ Each operating system has its own idempotent setup script and guide (never overw
 
 ### Copy-Paste Quickstart (Step 1 → Step 4)
 
-> **Release zip note:** Prebuilt `v0.3.35` zips were built before `web-dist/` and setup-script fixes were merged into `main`. Clone `main` below (or use Docker `ghcr.io/willygailo/rust-artex:latest`) to get the bundled WebUI immediately until `v0.3.36` is released.
-
 **Linux (`amd64` / `arm64`)** — full guide: [`docs/setup/linux.md`](docs/setup/linux.md)
 
 ```bash
@@ -203,7 +201,7 @@ Defined in [`crates/artex-bin/src/main.rs`](crates/artex-bin/src/main.rs):
 | `-p`, `--proxy <PROXY>` | `127.0.0.1:8788` | Traffic-recording MITM proxy bind address (empty string disables proxy spawn) |
 | `-c`, `--config <PATH>` | `./config.json` | Path to JSON config file |
 | `-d`, `--data <PATH>` | `./data` | Data directory override (SQLite traffic DB, CA certs, `jwt.key`, evidence, tasks) |
-| `--print-version` | `false` | Print `artex 0.3.35 (rust)` and exit |
+| `--print-version` | `false` | Print `artex 0.3.36 (rust)` and exit |
 | `--check-deps` (`--doctor`) | `false` | Run read-only dependency diagnostics (`0` = ready, `1` = missing required) |
 | `--doctor-json` | `false` | Emit dependency diagnostics as JSON (implies `--check-deps`) |
 | `--allow-db` (`--require-db`) | `true` | Enable and require PostgreSQL on startup (mandatory-DB mode) |

@@ -145,7 +145,7 @@ dependencies = [
 
 [[package]]
 name = "artex-agent"
-version = "0.3.35"
+version = "0.3.36"
 dependencies = [
  "artex-core",
  "artex-db",
@@ -161,7 +161,7 @@ dependencies = [
 
 [[package]]
 name = "artex-bin"
-version = "0.3.35"
+version = "0.3.36"
 dependencies = [
  "anyhow",
  "artex-core",
@@ -181,7 +181,7 @@ dependencies = [
 
 [[package]]
 name = "artex-core"
-version = "0.3.35"
+version = "0.3.36"
 dependencies = [
  "ammonia",
  "anyhow",
@@ -215,7 +215,7 @@ dependencies = [
 
 [[package]]
 name = "artex-db"
-version = "0.3.35"
+version = "0.3.36"
 dependencies = [
  "artex-core",
  "chrono",
@@ -235,7 +235,7 @@ dependencies = [
 
 [[package]]
 name = "artex-engine"
-version = "0.3.35"
+version = "0.3.36"
 dependencies = [
  "artex-agent",
  "artex-core",
@@ -259,7 +259,7 @@ dependencies = [
 
 [[package]]
 name = "artex-evidence"
-version = "0.3.35"
+version = "0.3.36"
 dependencies = [
  "artex-core",
  "artex-db",
@@ -274,7 +274,7 @@ dependencies = [
 
 [[package]]
 name = "artex-intercept"
-version = "0.3.35"
+version = "0.3.36"
 dependencies = [
  "artex-core",
  "chrono",
@@ -290,7 +290,7 @@ dependencies = [
 
 [[package]]
 name = "artex-notify"
-version = "0.3.35"
+version = "0.3.36"
 dependencies = [
  "ammonia",
  "artex-core",
@@ -309,7 +309,7 @@ dependencies = [
 
 [[package]]
 name = "artex-report"
-version = "0.3.35"
+version = "0.3.36"
 dependencies = [
  "ammonia",
  "chrono",
@@ -319,7 +319,7 @@ dependencies = [
 
 [[package]]
 name = "artex-sandbox"
-version = "0.3.35"
+version = "0.3.36"
 dependencies = [
  "artex-core",
  "bollard",
@@ -335,7 +335,7 @@ dependencies = [
 
 [[package]]
 name = "artex-server"
-version = "0.3.35"
+version = "0.3.36"
 dependencies = [
  "artex-agent",
  "artex-core",
@@ -380,7 +380,7 @@ dependencies = [
 
 [[package]]
 name = "artex-sync"
-version = "0.3.35"
+version = "0.3.36"
 dependencies = [
  "artex-core",
  "artex-db",
@@ -399,7 +399,7 @@ dependencies = [
 
 [[package]]
 name = "artex-traffic"
-version = "0.3.35"
+version = "0.3.36"
 dependencies = [
  "artex-core",
  "artex-db",
@@ -2608,7 +2608,7 @@ dependencies = [
 
 [[package]]
 name = "norma-rs"
-version = "0.3.35"
+version = "0.3.36"
 dependencies = [
  "artex-core",
  "artex-sandbox",
