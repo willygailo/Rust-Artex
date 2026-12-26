@@ -114,6 +114,10 @@ pub struct Config {
     pub tool_pids_limit: u64,
     #[serde(default)]
     pub tool_cgroup_parent: Option<String>,
+    #[serde(default)]
+    pub shell: Option<String>,
+    #[serde(default)]
+    pub update_repo: Option<String>,
 }
 
 fn default_tool_memory_mb() -> u64 {
@@ -232,6 +236,16 @@ impl Config {
             && !v.trim().is_empty()
         {
             cfg.tool_cgroup_parent = Some(v);
+        }
+        if let Ok(v) = env::var("ARTEX_SHELL")
+            && !v.trim().is_empty()
+        {
+            cfg.shell = Some(v);
+        }
+        if let Ok(v) = env::var("ARTEX_UPDATE_REPO")
+            && !v.trim().is_empty()
+        {
+            cfg.update_repo = Some(v);
         }
 
         // Guard zero defaults if config.json omitted them

@@ -22,7 +22,7 @@ pub fn expected_asset_name(version: &str) -> String {
         "aarch64" => "arm64",
         other => other,
     };
-    format!("artex-{version}-{os}-{arch}.zip")
+    format!("artex-rs-{version}-{os}-{arch}.zip")
 }
 
 pub async fn check_github_release(repo: &str, proxy: Option<&str>) -> AppResult<UpdateCheckResult> {
@@ -67,6 +67,39 @@ pub fn verify_sha256_file(file_path: &Path, expected_hex: &str) -> AppResult<boo
     Ok(actual.eq_ignore_ascii_case(expected_hex.trim()))
 }
 
+/// Computes the backup binary path beside `exe_path`, preserving `.exe` on Windows
+/// (where a running executable must be renamed rather than overwritten in place).
 pub fn backup_path(exe_path: &Path) -> PathBuf {
-    exe_path.with_file_name("artex.old")
+    let stem = exe_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("artex-rs");
+    match exe_path.extension().and_then(|e| e.to_str()) {
+        Some(ext) if !ext.is_empty() => exe_path.with_file_name(format!("{stem}.old.{ext}")),
+        _ => exe_path.with_file_name(format!("{stem}.old")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn backup_path_preserves_extension() {
+        assert_eq!(
+            backup_path(Path::new("/opt/artex/artex-rs")),
+            PathBuf::from("/opt/artex/artex-rs.old")
+        );
+        assert_eq!(
+            backup_path(Path::new("/opt/artex/artex-rs.exe")),
+            PathBuf::from("/opt/artex/artex-rs.old.exe")
+        );
+    }
+
+    #[test]
+    fn asset_name_matches_release_convention() {
+        let name = expected_asset_name("0.3.35");
+        assert!(name.starts_with("artex-rs-0.3.35-"));
+        assert!(name.ends_with(".zip"));
+    }
 }

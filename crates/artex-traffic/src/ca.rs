@@ -45,6 +45,7 @@ impl CaAuthority {
         let ca_key_pem = key_pair.serialize_pem();
         std::fs::write(&cert_path, &ca_cert_pem)?;
         std::fs::write(&key_path, &ca_key_pem)?;
+        set_owner_only_perms(&key_path);
         Ok(Self {
             ca_cert_pem,
             ca_key_pem,
@@ -101,3 +102,12 @@ impl CaAuthority {
         Ok(arc_cfg)
     }
 }
+
+#[cfg(unix)]
+fn set_owner_only_perms(path: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+}
+
+#[cfg(not(unix))]
+fn set_owner_only_perms(_path: &Path) {}

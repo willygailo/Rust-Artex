@@ -196,7 +196,7 @@ async fn system_metrics(State(state): State<AppState>) -> Json<Value> {
             "tool_memory_limit_mb": state.cfg.tool_memory_limit_mb,
             "tool_timeout_s": state.cfg.tool_timeout_s,
             "tool_pids_limit": state.cfg.tool_pids_limit,
-            "enforcement": "proc_tree_rss_sampling"
+            "enforcement": artex_sandbox::enforcement_mode()
         }
     }))
 }
@@ -729,8 +729,13 @@ async fn scopesentry_status() -> Json<Value> {
     Json(json!({ "configured": false, "supported_types": ["domain", "subdomain", "ip", "port", "site", "endpoint"] }))
 }
 
-async fn update_check() -> Response {
-    match check_github_release("RuoJi6/ARTEX", None).await {
+async fn update_check(State(state): State<AppState>) -> Response {
+    let repo = state
+        .cfg
+        .update_repo
+        .as_deref()
+        .unwrap_or("willygailo/Rust-Artex");
+    match check_github_release(repo, None).await {
         Ok(res) => Json(res).into_response(),
         Err(e) => (StatusCode::BAD_GATEWAY, Json(json!({ "error": e.to_string() }))).into_response(),
     }

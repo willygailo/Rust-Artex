@@ -93,6 +93,7 @@ rust-embed = { version = "8", features = ["mime-guess", "compression"] }
 mime_guess = "2"
 dashmap = "6"
 libc = "0.2"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
 walkdir = "2"
 semver = "1"
 

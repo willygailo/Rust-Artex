@@ -19,8 +19,8 @@ This repository contains the **14-crate Rust workspace** (`crates/`), pre-export
 - **Go/Docker source files are not in this repository** (`install.sh`, `build.sh`, `dev.sh`, `update.sh`, `start.sh`, `docker-compose.yml`, `source-artex/`, and `web/` are not present here). Build and run using Cargo and the `artex-rs` binary described below.
 - **Partial HTTP route parity:** Core routes listed under [Implemented Endpoints](#implemented-endpoints) are wired in [`crates/artex-server/src/router.rs`](crates/artex-server/src/router.rs). Remaining `/api/*` paths fall through to HTTP `501 Not Implemented` with `"spec_ref": "docs/reverse-spec/exact_http_routes.txt"` (348 routes cataloged).
 - **Runtime behaviors to note:**
-  - `GET /api/system/metrics` reports tool limit enforcement as `proc_tree_rss_sampling`.
-  - `GET /api/update/check` currently queries `RuoJi6/ARTEX` releases via the GitHub API.
+  - `GET /api/system/metrics` reports the active OS enforcement backend dynamically: `proc_tree_rss_sampling` (Linux), `ps_tree_rss_sampling` (macOS), or `windows_job_object_memory_limit` (Windows).
+  - `GET /api/update/check` queries `willygailo/Rust-Artex` releases by default (override via `ARTEX_UPDATE_REPO`), expecting `artex-rs-{version}-{os}-{arch}.zip`.
   - `GET /api/sync/scopesentry/status` currently returns a static unconfigured placeholder (`"configured": false`).
   - `GET /api/system/backup/status` reports readiness and a `tar.zst` manifest template (`table_count: 63`).
 
@@ -31,6 +31,8 @@ This repository contains the **14-crate Rust workspace** (`crates/`), pre-export
 | Path | Description |
 | :--- | :--- |
 | [`Cargo.toml`](Cargo.toml) / [`Cargo.lock`](Cargo.lock) | Rust workspace manifest (Edition 2024, version `0.3.35`, `AGPL-3.0-only`) |
+| [`config.example.json`](config.example.json) | Sample PostgreSQL configuration file (copy to `config.json`) |
+| [`.github/workflows/`](.github/workflows/) | Cross-platform CI (`ci.yml`) and 5-target release packaging (`release.yml`) |
 | [`crates/`](crates/) | 14 workspace crates (binary `artex-rs` is in `crates/artex-bin`) |
 | [`web-dist/`](web-dist/) | 450 pre-exported Next.js static files embedded at compile time by [`crates/artex-server/src/webui.rs`](crates/artex-server/src/webui.rs) (**required to build**) |
 | [`docs/assets/`](docs/assets/) | Project branding assets (README hero banner) |
@@ -83,6 +85,16 @@ flowchart TB
 
 ## Quick Start
 
+### Supported Platforms
+
+| OS | Architectures | Shell Default (`ARTEX_SHELL` overrides) | Process & Memory Guard |
+| :--- | :--- | :--- | :--- |
+| **Linux** | `amd64`, `arm64` | `bash -lc` (fallback `sh -c`) | `killpg` + `/proc` RSS+swap sampling |
+| **macOS** | `arm64`, `amd64` | `bash -lc` (fallback `sh -c`) | `killpg` + `ps` process-tree RSS sampling |
+| **Windows** | `amd64` | `pwsh.exe` → `powershell.exe` → `cmd.exe` | Windows Job Object (`KILL_ON_JOB_CLOSE` + `JOB_MEMORY`) |
+
+Pure `rustls` is used across the workspace (no OpenSSL dependency). `SO_ORIGINAL_DST` transparent proxy redirection is Linux-only; other OSes return `Unsupported`. `jwt.key` and `artex-ca.key` are written with `0o600` permissions on Unix.
+
 ### Prerequisites
 
 - **Rust toolchain** supporting **Edition 2024** (this workspace was built and inspected with `rustc 1.101.0` / `cargo 1.101.0`)
@@ -96,11 +108,11 @@ flowchart TB
 cargo build --release -p artex-bin
 ```
 
-Binary output: `./target/release/artex-rs`.
+Binary output: `./target/release/artex-rs` (`.\target\release\artex-rs.exe` on Windows).
 
 ### Configure (`config.json`)
 
-By default `artex-rs` reads `./config.json` if present (override with `-c` / `--config`). Environment variables take precedence over JSON fields.
+Copy [`config.example.json`](config.example.json) to `config.json` (override with `-c` / `--config`). Environment variables take precedence over JSON fields.
 
 ```json
 {
@@ -108,7 +120,7 @@ By default `artex-rs` reads `./config.json` if present (override with `-c` / `--
     "host": "127.0.0.1",
     "port": 5432,
     "user": "artex",
-    "password": "your-password",
+    "password": "change-me",
     "dbname": "artex",
     "sslmode": "disable"
   }
@@ -117,12 +129,26 @@ By default `artex-rs` reads `./config.json` if present (override with `-c` / `--
 
 ### Run
 
+**Linux / macOS:**
+
 ```bash
 # Full mode (connects to PostgreSQL and initializes 63 tables idempotently)
 ./target/release/artex-rs --addr 0.0.0.0:8787 --proxy 127.0.0.1:8788
 
 # UI inspection / degraded mode without PostgreSQL
 ./target/release/artex-rs --allow-no-db
+```
+
+*(On macOS, if running an unsigned downloaded release binary, clear quarantine first: `xattr -d com.apple.quarantine artex-rs`.)*
+
+**Windows (PowerShell):**
+
+```powershell
+# Full mode
+.\target\release\artex-rs.exe --addr 0.0.0.0:8787 --proxy 127.0.0.1:8788
+
+# UI inspection / degraded mode without PostgreSQL
+.\target\release\artex-rs.exe --allow-no-db
 ```
 
 If PostgreSQL is unreachable without `--allow-no-db`, `artex-rs` exits with `failed to connect PostgreSQL: ...` after a 15-second connect timeout (2 seconds with `--allow-no-db`).
@@ -176,6 +202,9 @@ Verified in [`crates/artex-core/src/config.rs`](crates/artex-core/src/config.rs)
 | `ARTEX_TOOL_TIMEOUT_S` | `120` | Per-command timeout in seconds (must be `> 0`) |
 | `ARTEX_TOOL_PIDS_LIMIT` | `256` | Per-command PID limit |
 | `ARTEX_TOOL_CGROUP_PARENT` | — | Optional cgroup parent path |
+| `ARTEX_SHELL` | OS default | Override command shell (e.g., `bash`, `sh`, `pwsh.exe`, `powershell.exe`, `cmd.exe`) |
+| `ARTEX_UPDATE_REPO` | `willygailo/Rust-Artex` | GitHub `owner/repo` queried by `GET /api/update/check` |
+| `DOCKER_HOST` | Local socket / pipe | Docker daemon endpoint used by `bollard` (`SandboxManager`) |
 | `RUST_LOG` | `info,artex=debug,tower_http=info` | Tracing filter (`EnvFilter` in [`main.rs`](crates/artex-bin/src/main.rs)) |
 
 ---

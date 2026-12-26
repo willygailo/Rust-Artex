@@ -46,11 +46,10 @@ pub fn create_dir_tar_zst(
                 continue;
             }
             let rel = path.strip_prefix(dir).unwrap_or(path);
-            let rel_str = rel.to_string_lossy();
-            if rel_str == "jwt.key" || rel_str.ends_with(".tmp") {
+            let Some(rel_posix) = normalize_archive_rel_path(rel) else {
                 continue;
-            }
-            let arc_path = format!("{prefix}/{rel_str}");
+            };
+            let arc_path = format!("{prefix}/{rel_posix}");
             let mut f = File::open(path)?;
             builder.append_file(arc_path, &mut f)?;
         }
@@ -93,4 +92,37 @@ pub fn extract_tar_zst_safe(archive_path: &Path, dest_dir: &Path) -> AppResult<V
         }
     }
     Ok(extracted)
+}
+
+/// Converts a relative filesystem path to a POSIX `/` tar entry path, returning `None`
+/// for empty paths, `jwt.key` (at any depth), or temporary `*.tmp` files.
+pub fn normalize_archive_rel_path(rel: &Path) -> Option<String> {
+    let parts: Vec<String> = rel
+        .components()
+        .filter_map(|c| match c {
+            Component::Normal(s) => Some(s.to_string_lossy().into_owned()),
+            _ => None,
+        })
+        .collect();
+    let last = parts.last()?;
+    if last == "jwt.key" || last.ends_with(".tmp") {
+        return None;
+    }
+    Some(parts.join("/"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normalizes_paths_and_excludes_secrets_at_any_depth() {
+        assert_eq!(normalize_archive_rel_path(Path::new("jwt.key")), None);
+        assert_eq!(normalize_archive_rel_path(Path::new("keys/jwt.key")), None);
+        assert_eq!(normalize_archive_rel_path(Path::new("sub/run.tmp")), None);
+        assert_eq!(
+            normalize_archive_rel_path(Path::new("tasks/1/note.txt")),
+            Some("tasks/1/note.txt".into())
+        );
+    }
 }

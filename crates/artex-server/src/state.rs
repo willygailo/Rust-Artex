@@ -69,6 +69,17 @@ fn load_or_create_jwt_key(cfg: &Config) -> Vec<u8> {
         let _ = std::fs::create_dir_all(parent);
     }
     let generated = artex_core::password::random_token_hex(32).into_bytes();
-    let _ = std::fs::write(&key_path, &generated);
+    if std::fs::write(&key_path, &generated).is_ok() {
+        set_owner_only_perms(&key_path);
+    }
     generated
 }
+
+#[cfg(unix)]
+fn set_owner_only_perms(path: &std::path::Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+}
+
+#[cfg(not(unix))]
+fn set_owner_only_perms(_path: &std::path::Path) {}

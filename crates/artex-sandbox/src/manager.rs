@@ -52,7 +52,9 @@ pub struct SandboxManager {
 
 impl SandboxManager {
     pub fn new(cfg: SandboxConfig) -> Self {
-        let docker = Docker::connect_with_local_defaults().ok();
+        let docker = Docker::connect_with_defaults()
+            .or_else(|_| Docker::connect_with_local_defaults())
+            .ok();
         Self {
             cfg: Arc::new(RwLock::new(cfg)),
             docker,

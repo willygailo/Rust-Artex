@@ -68,9 +68,12 @@ struct BashTool;
 #[async_trait]
 impl Tool for BashTool {
     fn def(&self) -> ToolDef {
+        let (shell_bin, _) = artex_sandbox::detect_shell(None);
         ToolDef {
             name: "bash".into(),
-            description: "Execute a shell command inside the workspace with memory/timeout guards.".into(),
+            description: format!(
+                "Execute a shell command inside the workspace with memory/timeout guards (detected shell: {shell_bin}; override with ARTEX_SHELL)."
+            ),
             parameters: json!({
                 "type": "object",
                 "properties": {
