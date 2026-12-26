@@ -222,6 +222,8 @@ DO `$`$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '$PgUser') THEN
     CREATE ROLE $PgUser WITH LOGIN PASSWORD '$dbPass';
+  ELSE
+    ALTER ROLE $PgUser WITH LOGIN PASSWORD '$dbPass';
   END IF;
 END
 `$`$;
@@ -283,6 +285,8 @@ $binPath = '.\artex-rs.exe'
 if (-not $SkipBuild) {
   Write-Host 'Building artex-rs.exe (release, --locked)...'
   & cargo build --release --locked -p artex-bin
+  $binPath = '.\target\release\artex-rs.exe'
+} elseif (-not (Test-Path $binPath) -and (Test-Path '.\target\release\artex-rs.exe')) {
   $binPath = '.\target\release\artex-rs.exe'
 }
 

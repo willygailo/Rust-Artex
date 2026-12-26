@@ -225,6 +225,8 @@ DO \$\$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${PG_USER}') THEN
     CREATE ROLE ${PG_USER} WITH LOGIN PASSWORD '${DB_PASS}';
+  ELSE
+    ALTER ROLE ${PG_USER} WITH LOGIN PASSWORD '${DB_PASS}';
   END IF;
 END
 \$\$;
@@ -273,6 +275,8 @@ BIN_PATH="./artex-rs"
 if [[ "$SKIP_BUILD" -eq 0 ]]; then
   echo "Building artex-rs (release, --locked)..."
   cargo build --release --locked -p artex-bin
+  BIN_PATH="./target/release/artex-rs"
+elif [[ ! -x "$BIN_PATH" && -x "./target/release/artex-rs" ]]; then
   BIN_PATH="./target/release/artex-rs"
 elif [[ -f "./artex-rs" ]] && xattr -p com.apple.quarantine "./artex-rs" >/dev/null 2>&1; then
   if confirm "Clear macOS Gatekeeper quarantine attribute on ./artex-rs?"; then
