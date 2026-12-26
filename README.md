@@ -4,7 +4,7 @@
 
 # Rust-Artex
 
-Full Rust workspace port (`0.3.35`, Rust Edition 2024) of **ARTEX** — an AI-driven autonomous security assessment backend with an embedded Next.js static UI (`web-dist/`, 450 files via `rust-embed`).
+Full Rust workspace port (`0.3.35`, Rust Edition 2024) of **ARTEX** — an AI-driven autonomous security assessment backend (API/SSE/MCP server with optional runtime `web-dist/` static UI serving via `ARTEX_WEB_DIST_DIR`).
 
 **License:** [AGPL-3.0-only](LICENSE) · **Security:** [SECURITY.md](SECURITY.md) · **Maintainer:** [MAINTAINER.md](MAINTAINER.md) · **Contributors:** [CONTRIBUTORS.md](CONTRIBUTORS.md)
 
@@ -14,7 +14,7 @@ Full Rust workspace port (`0.3.35`, Rust Edition 2024) of **ARTEX** — an AI-dr
 
 ## Status & Scope Notes
 
-This repository contains the **14-crate Rust workspace** (`crates/`), pre-exported static WebUI assets (`web-dist/`), reverse-engineered parity specifications (`docs/reverse-spec/`), bundled agent skills (`skills/`), and staged ScopeSentry plugins (`scopesentry-plugins/`).
+- This repository contains the **14-crate Rust workspace** (`crates/`), reverse-engineered parity specifications (`docs/reverse-spec/`), bundled agent skills (`skills/`), and staged ScopeSentry plugins (`scopesentry-plugins/`). Static `web-dist/` assets are not bundled in the repository; the server runs cleanly in **API mode** out of the box and optionally serves a custom frontend from `./web-dist` or `ARTEX_WEB_DIST_DIR` at runtime.
 
 - **Go/Docker source files are not in this repository** (`install.sh`, `build.sh`, `dev.sh`, `update.sh`, `start.sh`, `docker-compose.yml`, `source-artex/`, and `web/` are not present here). Build and run using Cargo and the `artex-rs` binary described below.
 - **Partial HTTP route parity:** Core routes listed under [Implemented Endpoints](#implemented-endpoints) are wired in [`crates/artex-server/src/router.rs`](crates/artex-server/src/router.rs). Remaining `/api/*` paths fall through to HTTP `501 Not Implemented` with `"spec_ref": "docs/reverse-spec/exact_http_routes.txt"` (348 routes cataloged).
@@ -34,7 +34,7 @@ This repository contains the **14-crate Rust workspace** (`crates/`), pre-export
 | [`config.example.json`](config.example.json) | Sample PostgreSQL configuration file (copy to `config.json`) |
 | [`.github/workflows/`](.github/workflows/) | Cross-platform CI (`ci.yml`) and 5-target release packaging (`release.yml`) |
 | [`crates/`](crates/) | 14 workspace crates (binary `artex-rs` is in `crates/artex-bin`) |
-| [`web-dist/`](web-dist/) | 450 pre-exported Next.js static files embedded at compile time by [`crates/artex-server/src/webui.rs`](crates/artex-server/src/webui.rs) (**required to build**) |
+| `web-dist/` *(optional runtime)* | Not bundled in repo; drop static UI files here (or set `ARTEX_WEB_DIST_DIR`) for runtime serving by [`crates/artex-server/src/webui.rs`](crates/artex-server/src/webui.rs) |
 | [`docs/assets/`](docs/assets/) | Project branding assets (README hero banner) |
 | [`docs/reverse-spec/`](docs/reverse-spec/) | Parity reference files (`artex_go_files.txt`, `artex_symbols.txt`, `exact_http_routes.txt`, `webui_manifest.json`) |
 | [`skills/`](skills/) | 9 agent skill definitions (`*/SKILL.md`) loaded dynamically from `ARTEX_SKILL_DIR` (default `./skills`) |
@@ -46,7 +46,7 @@ This repository contains the **14-crate Rust workspace** (`crates/`), pre-export
 
 ```mermaid
 flowchart TB
-  UI["Embedded WebUI (web-dist/ via rust-embed)"] --> SRV["artex-server (axum HTTP, SSE, JWT, Basic Auth)"]
+  UI["Optional Static WebUI (ARTEX_WEB_DIST_DIR / ./web-dist)"] --> SRV["artex-server (axum HTTP, SSE, JWT, Basic Auth)"]
   MCP["External MCP Clients (POST /mcp)"] --> SRV
   SRV --> ENG["artex-engine (TaskEngine, EngineManager, Cron)"]
   ENG --> AG["artex-agent (roles and dual-graph toolset)"]
@@ -67,7 +67,7 @@ flowchart TB
 | Crate | Path | Responsibility |
 | :--- | :--- | :--- |
 | `artex-bin` | [`crates/artex-bin`](crates/artex-bin) | CLI entrypoint producing the `artex-rs` binary |
-| `artex-server` | [`crates/artex-server`](crates/artex-server) | Axum router, JWT & HTTP Basic Auth, SSE streams, `/mcp` server, GitHub release check, embedded `web-dist/` serving |
+| `artex-server` | [`crates/artex-server`](crates/artex-server) | Axum router, JWT & HTTP Basic Auth, SSE streams, `/mcp` server, GitHub release check, optional runtime `web-dist/` serving |
 | `artex-core` | [`crates/artex-core`](crates/artex-core) | Configuration & env overrides, secret/DSN redaction, HTTP User-Agent pool (20 browser UAs), password hashing, WebFetch, enrichment, shared types |
 | `artex-db` | [`crates/artex-db`](crates/artex-db) | PostgreSQL (`sqlx`, 63-table idempotent schema) and SQLite traffic store (`rusqlite`, 5 tables), scope matching, DSL & SQL splitting |
 | `artex-engine` | [`crates/artex-engine`](crates/artex-engine) | `TaskEngine`, `EngineManager`, stream events, and cron scheduler |
@@ -100,7 +100,7 @@ Pure `rustls` is used across the workspace (no OpenSSL dependency). `SO_ORIGINAL
 - **Rust toolchain** supporting **Edition 2024** (this workspace was built and inspected with `rustc 1.101.0` / `cargo 1.101.0`)
 - **PostgreSQL** (**required** — Rust-Artex requires a running PostgreSQL instance for persistence and self-hosted operation via `--allow-db`)
 - **LLM API key** (`ANTHROPIC_API_KEY` or `OPENAI_API_KEY`) for agent execution
-- Keep [`web-dist/`](web-dist/) in place so `rust-embed` can compile `artex-server`
+- Static `web-dist/` is **optional** at runtime (`ARTEX_WEB_DIST_DIR`); without it, `/` serves an API-mode status page
 
 ### Build & Install Step-by-Step
 
@@ -235,7 +235,7 @@ Expected: `/api/v2/health/db` returns `{"database":"postgresql","ok":true,"statu
 | `password authentication failed for user "artex"` | `"password"` in `config.json` (or `ARTEX_PG_DSN`) does not match PostgreSQL. Re-run `ALTER USER artex WITH PASSWORD '<STRONG_PASS>';`. |
 | `database "artex" does not exist` | Run `CREATE DATABASE artex OWNER artex;` from Step 3. |
 | Old error message / missing flags after `git pull` | Rebuild the binary with `cargo build --release --locked -p artex-bin` (Step 1). |
-| Build fails missing `web-dist/` | Keep [`web-dist/`](web-dist/) in the repo root; `rust-embed` bundles it at compile time. |
+| Custom frontend not showing | Place static files in `./web-dist` or set `ARTEX_WEB_DIST_DIR=/path/to/dist`; otherwise `artex-rs` runs in API mode. |
 | `address already in use` on `:8787` or `:8788` | Pass another `--addr` / `--proxy` port or stop the existing instance first. |
 
 ### Test
