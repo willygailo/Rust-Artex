@@ -1,4 +1,5 @@
 mod db_guard;
+mod doctor;
 
 use artex_core::{APP_NAME, APP_VERSION, Config};
 use artex_db::SqliteTrafficStore;
@@ -11,9 +12,9 @@ use std::path::PathBuf;
 use tracing::{info, warn};
 
 #[derive(Debug, Parser)]
-#[command(name = "artex-rs", version = APP_VERSION, about = "ARTEX full Rust backend with embedded WebUI")]
+#[command(name = "artex-rs", version = APP_VERSION, about = "ARTEX full Rust backend with optional runtime WebUI")]
 struct Cli {
-    /// HTTP server bind address (API + SSE + embedded WebUI)
+    /// HTTP server bind address (API + SSE + optional runtime WebUI)
     #[arg(short = 'a', long = "addr", default_value = "0.0.0.0:8787")]
     addr: String,
 
@@ -32,6 +33,14 @@ struct Cli {
     /// Print version and exit (matching Go artex -version)
     #[arg(long = "print-version")]
     print_version: bool,
+
+    /// Run read-only dependency and environment diagnostics and exit (0 = ready, 1 = missing required)
+    #[arg(long = "check-deps", alias = "doctor", default_value_t = false)]
+    check_deps: bool,
+
+    /// Emit dependency check diagnostics as JSON (implies --check-deps)
+    #[arg(long = "doctor-json", default_value_t = false)]
+    doctor_json: bool,
 
     /// Hidden legacy compatibility flag: PostgreSQL is strictly required
     #[arg(long = "allow-no-db", default_value_t = false, hide = true)]
@@ -67,6 +76,13 @@ async fn main() -> anyhow::Result<()> {
         cli.addr.clone(),
         cli.proxy.clone(),
     )?;
+    if cli.check_deps || cli.doctor_json {
+        let ready = doctor::run_check(&cfg, cli.doctor_json).await?;
+        if !ready {
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
     std::fs::create_dir_all(&cfg.data_dir)?;
     info!(version = APP_VERSION, data_dir = %cfg.data_dir.display(), "starting ARTEX (Rust)");
 

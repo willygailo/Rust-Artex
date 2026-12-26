@@ -13,11 +13,13 @@ artex-core = { path = "../artex-core" }
 artex-db = { path = "../artex-db" }
 artex-evidence = { path = "../artex-evidence" }
 artex-traffic = { path = "../artex-traffic" }
+artex-sandbox = { path = "../artex-sandbox" }
 artex-server = { path = "../artex-server" }
 tokio.workspace = true
 tokio-util.workspace = true
 axum.workspace = true
 clap.workspace = true
+serde_json.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 anyhow.workspace = true

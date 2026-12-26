@@ -1,6 +1,6 @@
 # Rust-Artex Additive Major Upgrade Guide
 
-This upgrade is **100% additive**: zero existing files were deleted, zero existing public structs/functions/CLI flags/tests were removed, and all pre-existing `0.3.35` behaviors and embedded `web-dist/` assets remain intact. Zero new external crates were added (reusing only dependencies already locked in `Cargo.toml` / `Cargo.lock`).
+This upgrade is **100% additive**: zero existing files were deleted, zero existing public structs/functions/CLI flags/tests were removed, and optional runtime `web-dist/` serving (`ARTEX_WEB_DIST_DIR`) is supported. Zero new external crates were added (reusing only dependencies already locked in `Cargo.toml` / `Cargo.lock`).
 
 ## New Modules by Crate
 

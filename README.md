@@ -95,154 +95,54 @@ flowchart TB
 
 Pure `rustls` is used across the workspace (no OpenSSL dependency). `SO_ORIGINAL_DST` transparent proxy redirection is Linux-only; other OSes return `Unsupported`. `jwt.key` and `artex-ca.key` are written with `0o600` permissions on Unix.
 
-### Prerequisites
+### Dependencies (Auto-Install vs Optional)
 
-- **Git** (`git --version`) to clone the repository
-- **Rust toolchain** supporting **Edition 2024** (this workspace was built and inspected with `rustc 1.101.0` / `cargo 1.101.0`)
-- **PostgreSQL** (**required** — Rust-Artex requires a running PostgreSQL instance for persistence and self-hosted operation via `--allow-db`)
-- **LLM API key** (`ANTHROPIC_API_KEY` or `OPENAI_API_KEY`) for agent execution
-- Static `web-dist/` is **optional** at runtime (`ARTEX_WEB_DIST_DIR`); without it, `/` serves an API-mode status page
+Core networking, TLS (`rustls` + `ring`), SQLite (`rusqlite` `bundled`), `zstd`, `tar`, `zip`, SMTP, and Docker API client are compiled into `artex-rs` — **no system OpenSSL, `libsqlite3`, or `libzstd` libraries are needed**.
 
-### Build & Install Step-by-Step
+| Category | Dependency | Auto-Install Policy |
+| :--- | :--- | :--- |
+| **Build-time (source builds)** | `git`, Rust (`>= 1.85`, Edition 2024), C compiler (`build-essential` / Xcode CLT / MSVC Build Tools) | Installed via OS script (`--auto-install` / `-AutoInstall`); skip with `--skip-build` for release zips |
+| **Runtime (mandatory)** | **PostgreSQL** (`>= 14`, tested `17`/`18`) + `pg_isready`/`psql` | Opt-in via OS script only (never run privileged installs inside `artex-rs`) |
+| **Runtime (agents)** | `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` (or custom `ARTEX_LLM_*`) | Presence check only (`--check-deps`) |
+| **Runtime (optional)** | Docker Engine/Desktop, Python 3 (stdlib only for `skills/api-recon/scripts/*.py`), static `web-dist/` | Checked only (`--check-deps`) |
+| **Runtime (optional skills)** | Node.js + `puppeteer-core` (`skills/api-recon/scripts/`), `@playwright/cli`, Chromium/Chrome | Opt-in flags: `--with-skills-deps`, `--with-playwright` |
+| **Out of scope** | External scanner binaries (`masscan`, `RustScan`, `nuclei`, etc.) | **Never auto-downloaded** (supply-chain / authorized-use safety) |
 
-Follow Steps 1–8 in order to clone, build, configure PostgreSQL, run, and verify `artex-rs`. For newly added upgrade modules, v2 endpoints, and environment variables, see [`docs/UPGRADE_GUIDE.md`](docs/UPGRADE_GUIDE.md).
+### Dedicated Setup by OS
 
-#### 1. Clone the Repository
+Each operating system has its own idempotent setup script and guide (never overwrites an existing `config.json`, restricts credentials with `0600` / `icacls`, and runs `artex-rs --check-deps`):
 
-```bash
-git clone https://github.com/willygailo/Rust-Artex.git
-```
+| OS | Script | Guide |
+| :--- | :--- | :--- |
+| **Linux** (`amd64`, `arm64`) | [`scripts/setup-linux.sh`](scripts/setup-linux.sh) (`--check-only` / `--auto-install`) | [`docs/setup/linux.md`](docs/setup/linux.md) |
+| **macOS** (`arm64`, `amd64`) | [`scripts/setup-macos.sh`](scripts/setup-macos.sh) (`--check-only` / `--auto-install`) | [`docs/setup/macos.md`](docs/setup/macos.md) |
+| **Windows** (`amd64`) | [`scripts/setup-windows.ps1`](scripts/setup-windows.ps1) (`-CheckOnly` / `-AutoInstall`) | [`docs/setup/windows.md`](docs/setup/windows.md) |
+| **Container (GHCR)** | `docker pull ghcr.io/willygailo/rust-artex:latest` | See [`docs/setup/linux.md`](docs/setup/linux.md#container-option-ghcr) |
 
-#### 2. Enter the Cloned Repository Directory
-
-```bash
-cd Rust-Artex
-```
-
-*(Windows PowerShell: `cd Rust-Artex` or `cd C:\path\to\Rust-Artex`.)*
-
-#### 3. Build (Always rebuild after `git pull`)
+### Quick Build & Verify
 
 ```bash
-cargo build --release -p artex-bin
+git clone https://github.com/willygailo/Rust-Artex.git && cd Rust-Artex
+
+# Run the script for your OS:
+#   Linux:   ./scripts/setup-linux.sh --auto-install
+#   macOS:   ./scripts/setup-macos.sh --auto-install
+#   Windows: .\scripts\setup-windows.ps1 -AutoInstall
+
+# Or verify an existing build/binary without starting the server:
+./target/release/artex-rs --check-deps          # add --doctor-json for JSON output
 ```
 
-*(Tip: use `cargo build --release --locked -p artex-bin` for reproducible CI-style builds against the committed `Cargo.lock`.)*
-
-Binary output: `./target/release/artex-rs` (`.\target\release\artex-rs.exe` on Windows).
-
-#### 4. Start & Verify PostgreSQL (Required)
-
-**Linux (Debian/Ubuntu):**
+Then start and check health endpoints (API mode unless `./web-dist` or `ARTEX_WEB_DIST_DIR` is present):
 
 ```bash
-sudo systemctl enable --now postgresql
-pg_isready -h 127.0.0.1 -p 5432
-```
-
-*(If multiple PostgreSQL versions are installed — e.g. `17` on `5433` and `18` on `5432` — check ports with `grep -rn "^port" /etc/postgresql/` and start the cluster on `5432`, e.g. `sudo pg_ctlcluster 18 main start`.)*
-
-**macOS (Homebrew):**
-
-```bash
-brew install postgresql@17   # skip if already installed
-brew services start postgresql@17
-pg_isready -h 127.0.0.1 -p 5432
-```
-
-**Windows (PowerShell):**
-
-```powershell
-Start-Service postgresql*
-Test-NetConnection -ComputerName 127.0.0.1 -Port 5432
-```
-
-Expected result on Linux/macOS: `127.0.0.1:5432 - accepting connections` (on Windows: `TcpTestSucceeded : True`).
-
-#### 5. Create the `artex` Role & Database
-
-Replace `<STRONG_PASS>` with your own password (do **not** commit or share passwords):
-
-**Linux:**
-
-```bash
-sudo -u postgres psql -p 5432 -c "CREATE USER artex WITH PASSWORD '<STRONG_PASS>';"
-sudo -u postgres psql -p 5432 -c "CREATE DATABASE artex OWNER artex;"
-```
-
-**macOS:**
-
-```bash
-psql -d postgres -p 5432 -c "CREATE USER artex WITH PASSWORD '<STRONG_PASS>';"
-psql -d postgres -p 5432 -c "CREATE DATABASE artex OWNER artex;"
-```
-
-**Windows (PowerShell):**
-
-```powershell
-psql -U postgres -h 127.0.0.1 -p 5432 -c "CREATE USER artex WITH PASSWORD '<STRONG_PASS>';"
-psql -U postgres -h 127.0.0.1 -p 5432 -c "CREATE DATABASE artex OWNER artex;"
-```
-
-*(If user `artex` already exists, reset its password with `ALTER USER artex WITH PASSWORD '<STRONG_PASS>';`.)*
-
-#### 6. Configure (`config.json`)
-
-Copy [`config.example.json`](config.example.json) to `config.json` (gitignored; override path with `-c` / `--config`). Environment variables take precedence over JSON fields.
-
-```bash
-cp config.example.json config.json
-chmod 600 config.json   # Unix only
-```
-
-*(Windows PowerShell: `Copy-Item config.example.json config.json`.)*
-
-Edit `config.json` so `"password"` (and `"port"` if not `5432`) matches Step 5:
-
-```json
-{
-  "database": {
-    "host": "127.0.0.1",
-    "port": 5432,
-    "user": "artex",
-    "password": "<STRONG_PASS>",
-    "dbname": "artex",
-    "sslmode": "disable"
-  }
-}
-```
-
-#### 7. Run
-
-**Linux / macOS:**
-
-```bash
-# Connects to PostgreSQL (3 retries, 15s timeout each) and initializes 63 tables idempotently
 ./target/release/artex-rs --allow-db --addr 0.0.0.0:8787 --proxy 127.0.0.1:8788
-```
-
-*(On macOS, if running an unsigned downloaded release binary, clear quarantine first: `xattr -d com.apple.quarantine artex-rs`.)*
-
-**Windows (PowerShell):**
-
-```powershell
-# Connects to PostgreSQL (3 retries, 15s timeout each) and initializes 63 tables idempotently
-.\target\release\artex-rs.exe --allow-db --addr 0.0.0.0:8787 --proxy 127.0.0.1:8788
-```
-
-If PostgreSQL is unreachable after `--pg-connect-retries` attempts (default `3`, `15s` timeout each), `artex-rs` exits non-zero with a password-redacted DSN and setup checklist.
-
-#### 8. Verify
-
-Open `http://127.0.0.1:8787` (serves the **API Mode** status page unless a custom frontend is placed in `./web-dist` or `ARTEX_WEB_DIST_DIR`), or check from another terminal:
-
-```bash
 curl -sS http://127.0.0.1:8787/api/health
 curl -sS http://127.0.0.1:8787/api/v2/health/db
 curl -sS http://127.0.0.1:8787/api/v2/system/schema-health
 ```
 
-Expected: `/api/v2/health/db` returns `{"database":"postgresql","ok":true,"status":"connected","tables_expected":63}` and `/api/v2/system/schema-health` reports `63/63` PostgreSQL tables and `5/5` SQLite traffic tables.
+For newly added upgrade modules, v2 endpoints, and environment variables, see [`docs/UPGRADE_GUIDE.md`](docs/UPGRADE_GUIDE.md).
 
 ### Troubleshooting Common Errors
 
@@ -274,6 +174,8 @@ Defined in [`crates/artex-bin/src/main.rs`](crates/artex-bin/src/main.rs):
 | `-c`, `--config <PATH>` | `./config.json` | Path to JSON config file |
 | `-d`, `--data <PATH>` | `./data` | Data directory override (SQLite traffic DB, CA certs, `jwt.key`, evidence, tasks) |
 | `--print-version` | `false` | Print `artex 0.3.35 (rust)` and exit |
+| `--check-deps` (`--doctor`) | `false` | Run read-only dependency diagnostics (`0` = ready, `1` = missing required) |
+| `--doctor-json` | `false` | Emit dependency diagnostics as JSON (implies `--check-deps`) |
 | `--allow-db` (`--require-db`) | `true` | Enable and require PostgreSQL on startup (mandatory-DB mode) |
 | `--pg-connect-retries <N>` | `3` | PostgreSQL startup connection retry attempts (`15s` timeout each, `2s` delay) |
 | `-h`, `--help` | — | Print CLI help (`clap`) |
