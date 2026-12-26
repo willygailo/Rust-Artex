@@ -97,6 +97,7 @@ Pure `rustls` is used across the workspace (no OpenSSL dependency). `SO_ORIGINAL
 
 ### Prerequisites
 
+- **Git** (`git --version`) to clone the repository
 - **Rust toolchain** supporting **Edition 2024** (this workspace was built and inspected with `rustc 1.101.0` / `cargo 1.101.0`)
 - **PostgreSQL** (**required** — Rust-Artex requires a running PostgreSQL instance for persistence and self-hosted operation via `--allow-db`)
 - **LLM API key** (`ANTHROPIC_API_KEY` or `OPENAI_API_KEY`) for agent execution
@@ -104,17 +105,33 @@ Pure `rustls` is used across the workspace (no OpenSSL dependency). `SO_ORIGINAL
 
 ### Build & Install Step-by-Step
 
-Follow Steps 1–6 in order to avoid common PostgreSQL or stale-binary errors. For newly added upgrade modules, v2 endpoints, and environment variables, see [`docs/UPGRADE_GUIDE.md`](docs/UPGRADE_GUIDE.md).
+Follow Steps 1–8 in order to clone, build, configure PostgreSQL, run, and verify `artex-rs`. For newly added upgrade modules, v2 endpoints, and environment variables, see [`docs/UPGRADE_GUIDE.md`](docs/UPGRADE_GUIDE.md).
 
-#### 1. Build (Always rebuild after `git pull`)
+#### 1. Clone the Repository
 
 ```bash
-cargo build --release --locked -p artex-bin
+git clone https://github.com/willygailo/Rust-Artex.git
 ```
+
+#### 2. Enter the Cloned Repository Directory
+
+```bash
+cd Rust-Artex
+```
+
+*(Windows PowerShell: `cd Rust-Artex` or `cd C:\path\to\Rust-Artex`.)*
+
+#### 3. Build (Always rebuild after `git pull`)
+
+```bash
+cargo build --release -p artex-bin
+```
+
+*(Tip: use `cargo build --release --locked -p artex-bin` for reproducible CI-style builds against the committed `Cargo.lock`.)*
 
 Binary output: `./target/release/artex-rs` (`.\target\release\artex-rs.exe` on Windows).
 
-#### 2. Start & Verify PostgreSQL (Required)
+#### 4. Start & Verify PostgreSQL (Required)
 
 **Linux (Debian/Ubuntu):**
 
@@ -142,7 +159,7 @@ Test-NetConnection -ComputerName 127.0.0.1 -Port 5432
 
 Expected result on Linux/macOS: `127.0.0.1:5432 - accepting connections` (on Windows: `TcpTestSucceeded : True`).
 
-#### 3. Create the `artex` Role & Database
+#### 5. Create the `artex` Role & Database
 
 Replace `<STRONG_PASS>` with your own password (do **not** commit or share passwords):
 
@@ -169,7 +186,7 @@ psql -U postgres -h 127.0.0.1 -p 5432 -c "CREATE DATABASE artex OWNER artex;"
 
 *(If user `artex` already exists, reset its password with `ALTER USER artex WITH PASSWORD '<STRONG_PASS>';`.)*
 
-#### 4. Configure (`config.json`)
+#### 6. Configure (`config.json`)
 
 Copy [`config.example.json`](config.example.json) to `config.json` (gitignored; override path with `-c` / `--config`). Environment variables take precedence over JSON fields.
 
@@ -180,7 +197,7 @@ chmod 600 config.json   # Unix only
 
 *(Windows PowerShell: `Copy-Item config.example.json config.json`.)*
 
-Edit `config.json` so `"password"` (and `"port"` if not `5432`) matches Step 3:
+Edit `config.json` so `"password"` (and `"port"` if not `5432`) matches Step 5:
 
 ```json
 {
@@ -195,7 +212,7 @@ Edit `config.json` so `"password"` (and `"port"` if not `5432`) matches Step 3:
 }
 ```
 
-#### 5. Run
+#### 7. Run
 
 **Linux / macOS:**
 
@@ -215,9 +232,9 @@ Edit `config.json` so `"password"` (and `"port"` if not `5432`) matches Step 3:
 
 If PostgreSQL is unreachable after `--pg-connect-retries` attempts (default `3`, `15s` timeout each), `artex-rs` exits non-zero with a password-redacted DSN and setup checklist.
 
-#### 6. Verify
+#### 8. Verify
 
-Open `http://127.0.0.1:8787` (dashboard at `/dashboard`, initial setup at `/setup`), or check from another terminal:
+Open `http://127.0.0.1:8787` (serves the **API Mode** status page unless a custom frontend is placed in `./web-dist` or `ARTEX_WEB_DIST_DIR`), or check from another terminal:
 
 ```bash
 curl -sS http://127.0.0.1:8787/api/health
@@ -231,10 +248,10 @@ Expected: `/api/v2/health/db` returns `{"database":"postgresql","ok":true,"statu
 
 | Symptom | Fix |
 | :--- | :--- |
-| `pool timed out while waiting for an open connection` | PostgreSQL is stopped or on another port. Run Step 2 (`pg_isready -h 127.0.0.1 -p 5432`) and confirm `"port"` in `config.json`. |
-| `password authentication failed for user "artex"` | `"password"` in `config.json` (or `ARTEX_PG_DSN`) does not match PostgreSQL. Re-run `ALTER USER artex WITH PASSWORD '<STRONG_PASS>';`. |
-| `database "artex" does not exist` | Run `CREATE DATABASE artex OWNER artex;` from Step 3. |
-| Old error message / missing flags after `git pull` | Rebuild the binary with `cargo build --release --locked -p artex-bin` (Step 1). |
+| `pool timed out while waiting for an open connection` | PostgreSQL is stopped or on another port. Run Step 4 (`pg_isready -h 127.0.0.1 -p 5432`) and confirm `"port"` in `config.json`. |
+| `password authentication failed for user "artex"` | `"password"` in `config.json` (or `ARTEX_PG_DSN`) does not match PostgreSQL. Re-run `ALTER USER artex WITH PASSWORD '<STRONG_PASS>';` and update Step 6. |
+| `database "artex" does not exist` | Run `CREATE DATABASE artex OWNER artex;` from Step 5. |
+| Old error message / missing flags after `git pull` | Rebuild the binary with `cargo build --release -p artex-bin` (Step 3). |
 | Custom frontend not showing | Place static files in `./web-dist` or set `ARTEX_WEB_DIST_DIR=/path/to/dist`; otherwise `artex-rs` runs in API mode. |
 | `address already in use` on `:8787` or `:8788` | Pass another `--addr` / `--proxy` port or stop the existing instance first. |
 
