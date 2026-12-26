@@ -1,0 +1,21 @@
+# Deny-all allowlist so secrets, local config, data, target/, and prebuilt binaries never enter Docker build context
+*
+!Cargo.toml
+!Cargo.lock
+!crates/
+!crates/**
+!skills/
+!skills/**
+!scopesentry-plugins/
+!scopesentry-plugins/**
+!config.example.json
+!LICENSE
+!README.md
+!SECURITY.md
+
+# Safety exclusions inside allowed paths
+**/*.key
+**/*.pem
+**/.env
+**/.env.*
+**/target/
