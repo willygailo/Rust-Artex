@@ -102,17 +102,85 @@ Pure `rustls` is used across the workspace (no OpenSSL dependency). `SO_ORIGINAL
 - **LLM API key** (`ANTHROPIC_API_KEY` or `OPENAI_API_KEY`) for agent execution
 - Keep [`web-dist/`](web-dist/) in place so `rust-embed` can compile `artex-server`
 
-### Build
+### Build & Install Step-by-Step
+
+Follow Steps 1–6 in order to avoid common PostgreSQL or stale-binary errors. For newly added upgrade modules, v2 endpoints, and environment variables, see [`docs/UPGRADE_GUIDE.md`](docs/UPGRADE_GUIDE.md).
+
+#### 1. Build (Always rebuild after `git pull`)
 
 ```bash
-cargo build --release -p artex-bin
+cargo build --release --locked -p artex-bin
 ```
 
 Binary output: `./target/release/artex-rs` (`.\target\release\artex-rs.exe` on Windows).
 
-### Configure (`config.json`)
+#### 2. Start & Verify PostgreSQL (Required)
 
-Copy [`config.example.json`](config.example.json) to `config.json` (override with `-c` / `--config`). Environment variables take precedence over JSON fields.
+**Linux (Debian/Ubuntu):**
+
+```bash
+sudo systemctl enable --now postgresql
+pg_isready -h 127.0.0.1 -p 5432
+```
+
+*(If multiple PostgreSQL versions are installed — e.g. `17` on `5433` and `18` on `5432` — check ports with `grep -rn "^port" /etc/postgresql/` and start the cluster on `5432`, e.g. `sudo pg_ctlcluster 18 main start`.)*
+
+**macOS (Homebrew):**
+
+```bash
+brew install postgresql@17   # skip if already installed
+brew services start postgresql@17
+pg_isready -h 127.0.0.1 -p 5432
+```
+
+**Windows (PowerShell):**
+
+```powershell
+Start-Service postgresql*
+Test-NetConnection -ComputerName 127.0.0.1 -Port 5432
+```
+
+Expected result on Linux/macOS: `127.0.0.1:5432 - accepting connections` (on Windows: `TcpTestSucceeded : True`).
+
+#### 3. Create the `artex` Role & Database
+
+Replace `<STRONG_PASS>` with your own password (do **not** commit or share passwords):
+
+**Linux:**
+
+```bash
+sudo -u postgres psql -p 5432 -c "CREATE USER artex WITH PASSWORD '<STRONG_PASS>';"
+sudo -u postgres psql -p 5432 -c "CREATE DATABASE artex OWNER artex;"
+```
+
+**macOS:**
+
+```bash
+psql -d postgres -p 5432 -c "CREATE USER artex WITH PASSWORD '<STRONG_PASS>';"
+psql -d postgres -p 5432 -c "CREATE DATABASE artex OWNER artex;"
+```
+
+**Windows (PowerShell):**
+
+```powershell
+psql -U postgres -h 127.0.0.1 -p 5432 -c "CREATE USER artex WITH PASSWORD '<STRONG_PASS>';"
+psql -U postgres -h 127.0.0.1 -p 5432 -c "CREATE DATABASE artex OWNER artex;"
+```
+
+*(If user `artex` already exists, reset its password with `ALTER USER artex WITH PASSWORD '<STRONG_PASS>';`.)*
+
+#### 4. Configure (`config.json`)
+
+Copy [`config.example.json`](config.example.json) to `config.json` (gitignored; override path with `-c` / `--config`). Environment variables take precedence over JSON fields.
+
+```bash
+cp config.example.json config.json
+chmod 600 config.json   # Unix only
+```
+
+*(Windows PowerShell: `Copy-Item config.example.json config.json`.)*
+
+Edit `config.json` so `"password"` (and `"port"` if not `5432`) matches Step 3:
 
 ```json
 {
@@ -120,30 +188,14 @@ Copy [`config.example.json`](config.example.json) to `config.json` (override wit
     "host": "127.0.0.1",
     "port": 5432,
     "user": "artex",
-    "password": "change-me",
+    "password": "<STRONG_PASS>",
     "dbname": "artex",
     "sslmode": "disable"
   }
 }
 ```
 
-### Self-Hosted PostgreSQL Setup
-
-Verify PostgreSQL is running locally before launching `artex-rs`:
-
-```bash
-# Linux (systemd)
-sudo systemctl start postgresql
-pg_isready -h 127.0.0.1 -p 5432
-
-# macOS (Homebrew)
-brew services start postgresql
-pg_isready -h 127.0.0.1 -p 5432
-```
-
-*(Windows PowerShell: `Start-Service postgresql*` and confirm port `5432` is listening.)*
-
-### Run
+#### 5. Run
 
 **Linux / macOS:**
 
@@ -163,7 +215,28 @@ pg_isready -h 127.0.0.1 -p 5432
 
 If PostgreSQL is unreachable after `--pg-connect-retries` attempts (default `3`, `15s` timeout each), `artex-rs` exits non-zero with a password-redacted DSN and setup checklist.
 
-Then open `http://127.0.0.1:8787` (dashboard at `/dashboard`, initial setup at `/setup`).
+#### 6. Verify
+
+Open `http://127.0.0.1:8787` (dashboard at `/dashboard`, initial setup at `/setup`), or check from another terminal:
+
+```bash
+curl -sS http://127.0.0.1:8787/api/health
+curl -sS http://127.0.0.1:8787/api/v2/health/db
+curl -sS http://127.0.0.1:8787/api/v2/system/schema-health
+```
+
+Expected: `/api/v2/health/db` returns `{"database":"postgresql","ok":true,"status":"connected","tables_expected":63}` and `/api/v2/system/schema-health` reports `63/63` PostgreSQL tables and `5/5` SQLite traffic tables.
+
+### Troubleshooting Common Errors
+
+| Symptom | Fix |
+| :--- | :--- |
+| `pool timed out while waiting for an open connection` | PostgreSQL is stopped or on another port. Run Step 2 (`pg_isready -h 127.0.0.1 -p 5432`) and confirm `"port"` in `config.json`. |
+| `password authentication failed for user "artex"` | `"password"` in `config.json` (or `ARTEX_PG_DSN`) does not match PostgreSQL. Re-run `ALTER USER artex WITH PASSWORD '<STRONG_PASS>';`. |
+| `database "artex" does not exist` | Run `CREATE DATABASE artex OWNER artex;` from Step 3. |
+| Old error message / missing flags after `git pull` | Rebuild the binary with `cargo build --release --locked -p artex-bin` (Step 1). |
+| Build fails missing `web-dist/` | Keep [`web-dist/`](web-dist/) in the repo root; `rust-embed` bundles it at compile time. |
+| `address already in use` on `:8787` or `:8788` | Pass another `--addr` / `--proxy` port or stop the existing instance first. |
 
 ### Test
 
