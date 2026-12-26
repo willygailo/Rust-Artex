@@ -70,6 +70,21 @@ Maintenance focuses on cross-platform reliability, clean CI/release automation, 
 
 ---
 
+## SHA-256 Commit Links (IDE Graph 404 Workaround)
+
+`willygailo/Rust-Artex` uses **SHA-256 Git object format** (`extensions.objectformat=sha256`, **64-character** commit IDs). Some IDE Source Control Graph / GitLens versions still assume SHA-1 (**40 characters**) and slice off the first 24 characters when building GitHub URLs, causing `404 Not Found` on click even though the commits exist on GitHub.
+
+- **Browse commits directly:** [https://github.com/willygailo/Rust-Artex/commits/main](https://github.com/willygailo/Rust-Artex/commits/main)
+- **Print valid full 64-char commit URLs:**
+  ```bash
+  ./scripts/gh-commits.sh 15
+  # or without the script:
+  git log -n 15 --format="https://github.com/willygailo/Rust-Artex/commit/%H  %s"
+  ```
+- **Short prefixes work too:** e.g. `https://github.com/willygailo/Rust-Artex/commit/c4cd2fa` returns `HTTP 200`. Keep your IDE and GitLens updated for full SHA-256 support.
+
+---
+
 ## Bug Reports & Contact
 
 Found a bug, platform-specific build issue, or want to suggest an improvement?
