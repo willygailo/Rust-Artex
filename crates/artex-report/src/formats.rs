@@ -107,7 +107,7 @@ pub fn findings_sarif(title: &str, items: Vec<ReportFinding>) -> String {
                 "driver": {
                     "name": "Rust-Artex",
                     "informationUri": "https://github.com/willygailo/Rust-Artex",
-                    "semanticVersion": "0.3.35",
+                    "semanticVersion": env!("CARGO_PKG_VERSION"),
                     "rules": rules
                 }
             },

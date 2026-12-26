@@ -2,8 +2,6 @@
 
 Copy-paste, step-by-step setup for **Windows** (`amd64`, Windows PowerShell 5.1 or PowerShell 7+). Other OSes: [Linux](linux.md) · [macOS](macos.md) · [Docs Hub](../README.md).
 
-> **Note on `v0.3.35` Release Zips:** Prebuilt `v0.3.35` zip archives were built before `web-dist/` and the latest setup-script fixes were merged into `main`. Clone `main` below (or use the GHCR Docker image) to get the bundled WebUI immediately until `v0.3.36` is released.
-
 ---
 
 ## Step 1: Allow Local Scripts & Install MSVC Build Tools *(One-Time)*

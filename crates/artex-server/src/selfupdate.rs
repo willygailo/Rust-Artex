@@ -98,8 +98,8 @@ mod tests {
 
     #[test]
     fn asset_name_matches_release_convention() {
-        let name = expected_asset_name("0.3.35");
-        assert!(name.starts_with("artex-rs-0.3.35-"));
+        let name = expected_asset_name(artex_core::APP_VERSION);
+        assert!(name.starts_with(&format!("artex-rs-{}-", artex_core::APP_VERSION)));
         assert!(name.ends_with(".zip"));
     }
 }

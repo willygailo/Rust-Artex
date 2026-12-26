@@ -22,7 +22,7 @@
 
 ## About This Maintainership
 
-**`willygailo/Rust-Artex`** is maintained by **[@willygailo](https://github.com/willygailo)** as a **14-crate Rust workspace (`0.3.35`, Rust Edition 2024, `AGPL-3.0-only`)** built with pure `rustls` and an embedded Next.js static UI (`web-dist/`, 450 files via `rust-embed`). It targets **Linux (`amd64`, `arm64`)**, **macOS (`arm64`, `amd64`)**, and **Windows (`amd64`)**, bundling PostgreSQL (`63` tables) and SQLite traffic storage (`5` tables), a MITM recording proxy, stateless `/mcp` server support, `9` bundled skills (`skills/`), and `32` staged ScopeSentry plugins (`scopesentry-plugins/`).
+**`willygailo/Rust-Artex`** is maintained by **[@willygailo](https://github.com/willygailo)** as a **14-crate Rust workspace (`0.3.36`, Rust Edition 2024, `AGPL-3.0-only`)** built with pure `rustls` and a bundled Next.js static UI (`web-dist/`, 450 files served at runtime). It targets **Linux (`amd64`, `arm64`)**, **macOS (`arm64`, `amd64`)**, and **Windows (`amd64`)**, bundling PostgreSQL (`63` tables) and SQLite traffic storage (`5` tables), a MITM recording proxy, stateless `/mcp` server support, `9` bundled skills (`skills/`), and `32` staged ScopeSentry plugins (`scopesentry-plugins/`).
 
 Maintenance focuses on cross-platform reliability, clean CI/release automation, strict secret and backup hygiene, accurate documentation, and authorized, non-destructive assessment workflows.
 
@@ -32,7 +32,7 @@ Maintenance focuses on cross-platform reliability, clean CI/release automation, 
 
 | Component | Path | What Is Maintained |
 | :--- | :--- | :--- |
-| **Workspace & Config** | [`Cargo.toml`](Cargo.toml), [`Cargo.lock`](Cargo.lock), [`config.example.json`](config.example.json) | Edition 2024 workspace manifest (`0.3.35`, `AGPL-3.0-only`), locked dependency graph (pure `rustls`, cached `windows-sys` Job Objects), and sample PostgreSQL config |
+| **Workspace & Config** | [`Cargo.toml`](Cargo.toml), [`Cargo.lock`](Cargo.lock), [`config.example.json`](config.example.json) | Edition 2024 workspace manifest (`0.3.36`, `AGPL-3.0-only`), locked dependency graph (pure `rustls`, cached `windows-sys` Job Objects), and sample PostgreSQL config |
 | **Binary & HTTP / MCP Server** | [`crates/artex-bin`](crates/artex-bin), [`crates/artex-server`](crates/artex-server) | `artex-rs` CLI entrypoint, Axum router, JWT & HTTP Basic Auth, SSE streams, `POST /mcp` token-scoped endpoint, embedded `web-dist/` serving, `0o600` Unix `jwt.key`, and `willygailo/Rust-Artex` update check (`ARTEX_UPDATE_REPO`) |
 | **Core & Persistence** | [`crates/artex-core`](crates/artex-core), [`crates/artex-db`](crates/artex-db) | Config & env overrides (`ARTEX_SHELL`, `ARTEX_UPDATE_REPO`, `ARTEX_PG_DSN`, etc.), secret/DSN redaction, 20-UA browser pool, 63-table PostgreSQL schema (`sqlx`), and 5-table SQLite traffic store (`rusqlite` bundled) |
 | **Engine, Agent & LLM SDK** | [`crates/artex-engine`](crates/artex-engine), [`crates/artex-agent`](crates/artex-agent), [`crates/norma-rs`](crates/norma-rs) | `TaskEngine`, `EngineManager`, cron scheduler, built-in roles, dual-graph tool registration, Anthropic/OpenAI/Gemini providers, NOA compression, and `SKILL.md` loader |
