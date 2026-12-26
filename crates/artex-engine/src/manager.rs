@@ -88,4 +88,56 @@ impl EngineManager {
     pub fn emit_log(&self, line: impl Into<String>) {
         let _ = self.logs.send(line.into());
     }
+
+    /// Launches an autonomous task engine backed by `norma-rs::AgentRunner` and `dual_graph_v2`.
+    pub fn start_autonomous_task(
+        &self,
+        task_id: i64,
+        exploration_id: i64,
+        max_workers: usize,
+        recorder: Option<Arc<dyn norma_rs::LlmRecorder>>,
+    ) -> Option<TaskEngine> {
+        let pg = self.pg.clone()?;
+        if let Some(existing) = self.engines.get(&task_id) {
+            return Some(existing.clone());
+        }
+        let eng = crate::worker_runner::spawn_autonomous_engine(
+            task_id,
+            exploration_id,
+            max_workers,
+            self.cfg.clone(),
+            pg,
+            self.intercept.clone(),
+            self.events.clone(),
+            recorder,
+        );
+        eng.notify_graph_dirty();
+        self.engines.insert(task_id, eng.clone());
+        Some(eng)
+    }
+
+    /// Spawns background schedule, trigger, and notification outbox runners when PostgreSQL is connected.
+    pub fn spawn_background_runners(&self, cancel: tokio_util::sync::CancellationToken) -> bool {
+        let Some(pg) = self.pg.clone() else {
+            return false;
+        };
+        crate::schedule_runner::spawn_schedule_runner(
+            pg.clone(),
+            self.events.clone(),
+            cancel.clone(),
+            std::time::Duration::from_secs(30),
+        );
+        crate::trigger_runner::spawn_trigger_runner(
+            pg.clone(),
+            self.events.clone(),
+            cancel.clone(),
+            std::time::Duration::from_secs(30),
+        );
+        crate::notify_dispatcher::spawn_notify_dispatcher(
+            pg,
+            cancel,
+            std::time::Duration::from_secs(10),
+        );
+        true
+    }
 }

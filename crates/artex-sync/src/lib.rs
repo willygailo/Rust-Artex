@@ -1,4 +1,6 @@
 pub mod backup;
+pub mod backup_pg;
+pub mod plugins;
 pub mod scopesentry;
 pub mod task_archive;
 

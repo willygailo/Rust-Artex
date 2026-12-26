@@ -1,5 +1,7 @@
+mod db_guard;
+
 use artex_core::{APP_NAME, APP_VERSION, Config};
-use artex_db::{PgStore, SqliteTrafficStore};
+use artex_db::SqliteTrafficStore;
 use artex_evidence::EvidenceStore;
 use artex_server::{AppState, build_router};
 use artex_traffic::{CaAuthority, EgressBlacklist, MitmProxyServer};
@@ -31,9 +33,17 @@ struct Cli {
     #[arg(long = "print-version")]
     print_version: bool,
 
-    /// Allow starting without PostgreSQL (degraded/UI inspection mode)
-    #[arg(long = "allow-no-db")]
+    /// Hidden legacy compatibility flag: PostgreSQL is strictly required
+    #[arg(long = "allow-no-db", default_value_t = false, hide = true)]
     allow_no_db: bool,
+
+    /// Enable and require PostgreSQL on startup (always enforced in mandatory-DB mode)
+    #[arg(long = "allow-db", alias = "require-db", default_value_t = true)]
+    require_db: bool,
+
+    /// Number of PostgreSQL startup connection attempts (15s timeout per attempt)
+    #[arg(long = "pg-connect-retries", default_value_t = 3)]
+    pg_connect_retries: u32,
 }
 
 #[tokio::main]
@@ -60,24 +70,17 @@ async fn main() -> anyhow::Result<()> {
     std::fs::create_dir_all(&cfg.data_dir)?;
     info!(version = APP_VERSION, data_dir = %cfg.data_dir.display(), "starting ARTEX (Rust)");
 
+    db_guard::enforce_mandatory_pg_policy(cli.allow_no_db, cli.require_db);
     let dsn = cfg.postgres_dsn();
-    let connect_timeout = if cli.allow_no_db {
-        std::time::Duration::from_secs(2)
-    } else {
-        std::time::Duration::from_secs(15)
-    };
-    let pg = match PgStore::connect_with_timeout(&dsn, 20, connect_timeout).await {
-        Ok(store) => {
-            let applied = store.init_schema().await?;
-            info!(statements = applied, "PostgreSQL schema initialized (63 tables idempotent)");
-            Some(store)
-        }
-        Err(e) if cli.allow_no_db => {
-            warn!(error = %e, "continuing without PostgreSQL (--allow-no-db)");
-            None
-        }
-        Err(e) => return Err(anyhow::anyhow!("failed to connect PostgreSQL: {e}")),
-    };
+    let pg = Some(
+        db_guard::connect_postgres_mandatory(
+            &dsn,
+            cli.pg_connect_retries,
+            std::time::Duration::from_secs(15),
+            std::time::Duration::from_secs(2),
+        )
+        .await?,
+    );
 
     let traffic = SqliteTrafficStore::open(&cfg.traffic_dir())?;
     let evidence = EvidenceStore::new(cfg.data_dir.join("evidence"))?;
@@ -95,6 +98,10 @@ async fn main() -> anyhow::Result<()> {
     }
 
     let state = AppState::new(cfg.clone(), pg, traffic, evidence, Some(ca));
+    let bg_cancel = tokio_util::sync::CancellationToken::new();
+    if state.engine.spawn_background_runners(bg_cancel.clone()) {
+        info!("background schedule, trigger, and notification runners started");
+    }
     let shutdown_engine = state.engine.clone();
     let router = build_router(state);
 
@@ -109,6 +116,7 @@ async fn main() -> anyhow::Result<()> {
     .with_graceful_shutdown(async move {
         let _ = tokio::signal::ctrl_c().await;
         info!("shutdown signal received; stopping active task engines");
+        bg_cancel.cancel();
         shutdown_engine.stop_all();
     })
     .await?;

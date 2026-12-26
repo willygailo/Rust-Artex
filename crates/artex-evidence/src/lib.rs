@@ -1,3 +1,5 @@
+pub mod bundle;
+
 use artex_core::error::{AppError, AppResult};
 use artex_core::password::sha256_hex;
 use artex_db::SqliteTrafficStore;
@@ -23,6 +25,10 @@ pub struct EvidenceStore {
 }
 
 impl EvidenceStore {
+    pub(crate) fn root_dir(&self) -> &Path {
+        &self.root_dir
+    }
+
     pub fn new(root_dir: impl AsRef<Path>) -> AppResult<Self> {
         let p = root_dir.as_ref().to_path_buf();
         std::fs::create_dir_all(p.join("blobs"))?;

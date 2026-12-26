@@ -42,6 +42,8 @@ sqlx.workspace = true
 dashmap.workspace = true
 walkdir.workspace = true
 zip.workspace = true
+hickory-resolver.workspace = true
+url.workspace = true
 
 [lints]
 workspace = true

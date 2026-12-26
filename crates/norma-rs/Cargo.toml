@@ -20,6 +20,7 @@ chrono.workspace = true
 uuid.workspace = true
 walkdir.workspace = true
 dashmap.workspace = true
+rand.workspace = true
 
 [lints]
 workspace = true

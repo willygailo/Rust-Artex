@@ -98,7 +98,7 @@ Pure `rustls` is used across the workspace (no OpenSSL dependency). `SO_ORIGINAL
 ### Prerequisites
 
 - **Rust toolchain** supporting **Edition 2024** (this workspace was built and inspected with `rustc 1.101.0` / `cargo 1.101.0`)
-- **PostgreSQL** (required for full persistence; optional only with `--allow-no-db`)
+- **PostgreSQL** (**required** — Rust-Artex requires a running PostgreSQL instance for persistence and self-hosted operation via `--allow-db`)
 - **LLM API key** (`ANTHROPIC_API_KEY` or `OPENAI_API_KEY`) for agent execution
 - Keep [`web-dist/`](web-dist/) in place so `rust-embed` can compile `artex-server`
 
@@ -127,16 +127,29 @@ Copy [`config.example.json`](config.example.json) to `config.json` (override wit
 }
 ```
 
+### Self-Hosted PostgreSQL Setup
+
+Verify PostgreSQL is running locally before launching `artex-rs`:
+
+```bash
+# Linux (systemd)
+sudo systemctl start postgresql
+pg_isready -h 127.0.0.1 -p 5432
+
+# macOS (Homebrew)
+brew services start postgresql
+pg_isready -h 127.0.0.1 -p 5432
+```
+
+*(Windows PowerShell: `Start-Service postgresql*` and confirm port `5432` is listening.)*
+
 ### Run
 
 **Linux / macOS:**
 
 ```bash
-# Full mode (connects to PostgreSQL and initializes 63 tables idempotently)
-./target/release/artex-rs --addr 0.0.0.0:8787 --proxy 127.0.0.1:8788
-
-# UI inspection / degraded mode without PostgreSQL
-./target/release/artex-rs --allow-no-db
+# Connects to PostgreSQL (3 retries, 15s timeout each) and initializes 63 tables idempotently
+./target/release/artex-rs --allow-db --addr 0.0.0.0:8787 --proxy 127.0.0.1:8788
 ```
 
 *(On macOS, if running an unsigned downloaded release binary, clear quarantine first: `xattr -d com.apple.quarantine artex-rs`.)*
@@ -144,14 +157,11 @@ Copy [`config.example.json`](config.example.json) to `config.json` (override wit
 **Windows (PowerShell):**
 
 ```powershell
-# Full mode
-.\target\release\artex-rs.exe --addr 0.0.0.0:8787 --proxy 127.0.0.1:8788
-
-# UI inspection / degraded mode without PostgreSQL
-.\target\release\artex-rs.exe --allow-no-db
+# Connects to PostgreSQL (3 retries, 15s timeout each) and initializes 63 tables idempotently
+.\target\release\artex-rs.exe --allow-db --addr 0.0.0.0:8787 --proxy 127.0.0.1:8788
 ```
 
-If PostgreSQL is unreachable without `--allow-no-db`, `artex-rs` exits with `failed to connect PostgreSQL: ...` after a 15-second connect timeout (2 seconds with `--allow-no-db`).
+If PostgreSQL is unreachable after `--pg-connect-retries` attempts (default `3`, `15s` timeout each), `artex-rs` exits non-zero with a password-redacted DSN and setup checklist.
 
 Then open `http://127.0.0.1:8787` (dashboard at `/dashboard`, initial setup at `/setup`).
 
@@ -174,7 +184,8 @@ Defined in [`crates/artex-bin/src/main.rs`](crates/artex-bin/src/main.rs):
 | `-c`, `--config <PATH>` | `./config.json` | Path to JSON config file |
 | `-d`, `--data <PATH>` | `./data` | Data directory override (SQLite traffic DB, CA certs, `jwt.key`, evidence, tasks) |
 | `--print-version` | `false` | Print `artex 0.3.35 (rust)` and exit |
-| `--allow-no-db` | `false` | Start without PostgreSQL in degraded/UI inspection mode |
+| `--allow-db` (`--require-db`) | `true` | Enable and require PostgreSQL on startup (mandatory-DB mode) |
+| `--pg-connect-retries <N>` | `3` | PostgreSQL startup connection retry attempts (`15s` timeout each, `2s` delay) |
 | `-h`, `--help` | — | Print CLI help (`clap`) |
 | `-V`, `--version` | — | Print package version (`clap`) |
 
@@ -215,7 +226,7 @@ Defined in [`crates/artex-server/src/router.rs`](crates/artex-server/src/router.
 
 | Group | Method & Path | Notes |
 | :--- | :--- | :--- |
-| Health & Metrics | `GET /api/health` | Returns `{"ok":true}` without leaking app name or version |
+| Health & Metrics | `GET /api/health`, `GET /api/v2/health/db` | `/api/health` returns `{"ok":true}` without leaking version; `/api/v2/health/db` verifies live PostgreSQL (`ping`) |
 | Health & Metrics | `GET /api/version` | Requires admin Bearer JWT (`401` otherwise) |
 | Health & Metrics | `GET /api/stats` | Dashboard stats (`503` if PostgreSQL unavailable) |
 | Health & Metrics | `GET /api/system/metrics` | Runtime, uptime, active engines, Docker availability, tool limits |

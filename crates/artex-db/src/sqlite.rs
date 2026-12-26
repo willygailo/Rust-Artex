@@ -131,6 +131,10 @@ impl SqliteTrafficStore {
         &self.blob_dir
     }
 
+    pub(crate) fn conn(&self) -> &Arc<Mutex<Connection>> {
+        &self.conn
+    }
+
     fn store_blob_if_large(&self, data: &[u8]) -> AppResult<(Option<Vec<u8>>, Option<String>)> {
         if data.len() <= INLINE_BODY_LIMIT {
             return Ok((Some(data.to_vec()), None));

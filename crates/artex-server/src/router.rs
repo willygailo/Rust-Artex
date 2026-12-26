@@ -1,4 +1,5 @@
 use crate::auth::{make_basic_cookie_token, sign_jwt, verify_basic_header, verify_jwt};
+#[allow(unused_imports)]
 use crate::mcp_server::serve_mcp;
 use crate::selfupdate::check_github_release;
 use crate::state::AppState;
@@ -24,7 +25,7 @@ use tower_http::cors::CorsLayer;
 
 pub fn build_router(state: AppState) -> Router {
     // Public MCP endpoint explicitly bypasses HTTP Basic Auth per ARTEX spec
-    let mcp_router = Router::new().route("/mcp", post(serve_mcp));
+    let mcp_router = Router::new().route("/mcp", post(crate::routes::mcp_v2::serve_mcp_v2));
 
     let api = Router::new()
         // Health, Version, Stats & Metrics
@@ -48,16 +49,16 @@ pub fn build_router(state: AppState) -> Router {
         // Tasks
         .route("/api/tasks", get(list_tasks))
         .route("/api/tasks/{id}", get(get_task))
-        .route("/api/tasks/{id}/control", post(control_task))
+        .route("/api/tasks/{id}/control", post(crate::routes::tasks::control_task_v2))
         .route("/api/tasks/{id}/resume", post(resume_task))
         // Companies & Assets
         .route("/api/companies", get(list_companies).post(create_company))
         .route("/api/companies/{id}", delete(delete_company))
         .route("/api/assets", get(list_assets))
         .route("/api/assets/counts", get(asset_counts))
-        // Findings & Export
-        .route("/api/exploration/findings", get(list_findings))
-        .route("/api/exploration/findings/export", get(export_findings))
+        // Findings & Export (schema-accurate v2 handlers; legacy handlers retained below)
+        .route("/api/exploration/findings", get(crate::routes::findings::list_findings_v2))
+        .route("/api/exploration/findings/export", get(crate::routes::findings::export_findings_v2))
         // Traffic (SQLite)
         .route("/api/traffic", get(list_traffic).delete(clear_traffic))
         .route("/api/traffic/all", delete(clear_traffic))
@@ -84,6 +85,9 @@ pub fn build_router(state: AppState) -> Router {
             get(get_mcp_settings).put(put_mcp_settings),
         )
         .route("/api/update/check", get(update_check))
+        // Additive parity & v2 routes merged ahead of legacy /api/* 501 fallback
+        .route("/api/v2/health/db", get(crate::db_health::db_health))
+        .merge(crate::routes::build_additive_router())
         // Fallback for remaining exact routes under /api/*
         .route("/api/{*rest}", axum::routing::any(api_not_implemented));
 
@@ -98,8 +102,41 @@ pub fn build_router(state: AppState) -> Router {
     Router::new()
         .merge(mcp_router)
         .merge(protected)
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            observability_and_login_limit_mw,
+        ))
         .layer(CorsLayer::permissive())
         .with_state(state)
+}
+
+async fn observability_and_login_limit_mw(
+    State(state): State<AppState>,
+    req: Request<Body>,
+    next: Next,
+) -> Response {
+    use std::sync::atomic::Ordering;
+    state.metrics.http_requests_total.fetch_add(1, Ordering::Relaxed);
+    if req.uri().path() == "/api/auth/login" && req.method() == axum::http::Method::POST {
+        let key = req
+            .headers()
+            .get("x-forwarded-for")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("direct");
+        if !state.rate_limiter.allow_login(key) {
+            state.metrics.rate_limit_rejections_total.fetch_add(1, Ordering::Relaxed);
+            return (
+                StatusCode::TOO_MANY_REQUESTS,
+                Json(json!({ "error": "too many login attempts" })),
+            )
+                .into_response();
+        }
+    }
+    let resp = next.run(req).await;
+    if resp.status().is_server_error() {
+        state.metrics.http_errors_total.fetch_add(1, Ordering::Relaxed);
+    }
+    resp
 }
 
 async fn basic_auth_middleware(
@@ -378,6 +415,7 @@ async fn get_task(State(state): State<AppState>, Path(id): Path<i64>) -> Respons
     }
 }
 
+#[allow(dead_code)]
 async fn control_task(
     State(state): State<AppState>,
     Path(id): Path<i64>,
@@ -479,6 +517,7 @@ async fn asset_counts(State(state): State<AppState>) -> Response {
 
 // ---- Findings & Report Export ----
 
+#[allow(dead_code)]
 async fn list_findings(State(state): State<AppState>) -> Response {
     let Some(pg) = &state.engine.pg else {
         return Json(json!({ "items": [] })).into_response();
@@ -490,6 +529,7 @@ async fn list_findings(State(state): State<AppState>) -> Response {
     Json(json!({ "items": items })).into_response()
 }
 
+#[allow(dead_code)]
 async fn export_findings(
     State(state): State<AppState>,
     Query(q): Query<HashMap<String, String>>,

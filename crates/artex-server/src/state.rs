@@ -33,6 +33,11 @@ pub struct AppState {
     pub mcp_cfg: Arc<RwLock<McpServerRuntime>>,
     pub memory_settings: Arc<DashMap<String, String>>,
     pub started_at: chrono::DateTime<chrono::Utc>,
+    pub llm_recorder: Arc<norma_rs::InMemoryLlmRecorder>,
+    pub metrics: Arc<crate::metrics::MetricsRegistry>,
+    pub rate_limiter: Arc<crate::rate_limit::RateLimiter>,
+    pub plugins_dir: std::path::PathBuf,
+    pub allow_private_targets: bool,
 }
 
 impl AppState {
@@ -45,6 +50,19 @@ impl AppState {
     ) -> Self {
         let jwt_secret = Arc::new(load_or_create_jwt_key(&cfg));
         let engine = EngineManager::new(cfg.clone(), pg, traffic, evidence);
+        let plugins_dir = std::env::var("ARTEX_PLUGINS_DIR")
+            .ok()
+            .filter(|s| !s.trim().is_empty())
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| std::path::PathBuf::from("scopesentry-plugins"));
+        let allow_private_targets = matches!(
+            std::env::var("ARTEX_ALLOW_PRIVATE_TARGETS")
+                .unwrap_or_default()
+                .trim()
+                .to_ascii_lowercase()
+                .as_str(),
+            "1" | "true" | "yes"
+        );
         Self {
             cfg,
             engine,
@@ -54,6 +72,11 @@ impl AppState {
             mcp_cfg: Arc::new(RwLock::new(McpServerRuntime::default())),
             memory_settings: Arc::new(DashMap::new()),
             started_at: chrono::Utc::now(),
+            llm_recorder: Arc::new(norma_rs::InMemoryLlmRecorder::default()),
+            metrics: Arc::new(crate::metrics::MetricsRegistry::new()),
+            rate_limiter: Arc::new(crate::rate_limit::RateLimiter::default()),
+            plugins_dir,
+            allow_private_targets,
         }
     }
 }

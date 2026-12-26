@@ -15,6 +15,7 @@ artex-evidence = { path = "../artex-evidence" }
 artex-traffic = { path = "../artex-traffic" }
 artex-server = { path = "../artex-server" }
 tokio.workspace = true
+tokio-util.workspace = true
 axum.workspace = true
 clap.workspace = true
 tracing.workspace = true
