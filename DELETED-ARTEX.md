@@ -2,6 +2,30 @@
 
 Step-by-step instructions to completely remove **installed**, **extracted**, **Docker/GHCR**, or **source-built** copies of `Rust-Artex` (`artex-rs`) and its runtime state on **Linux**, **macOS**, and **Windows**.
 
+Quick links: [Main README](README.md) · [Docs Hub](docs/README.md) · [Linux Setup](docs/setup/linux.md) · [macOS Setup](docs/setup/macos.md) · [Windows Setup](docs/setup/windows.md) · [Upgrade Guide](docs/UPGRADE_GUIDE.md)
+
+## Choose Your Wipe Level
+
+| Goal | What Gets Deleted | What Stays |
+| :--- | :--- | :--- |
+| **Reset Data Only** | Running process, `./data/`, optional `artex` PostgreSQL DB | Repo source, compiled binary, `config.json` |
+| **Quick Wipe** *(keep repo)* | Running process, `target/`, `config.json`, `data/`, `artex-rs.old`, `node_modules/` | Tracked repo source (`web-dist/`, `scripts/`, `skills/`, `scopesentry-plugins/`) |
+| **Full Wipe** *(everything)* | Entire `Rust-Artex/` folder + optional PostgreSQL DB/role, Docker images/volumes, CA cert, env vars | Nothing from `Rust-Artex` |
+
+**One-block Quick Wipe (keeps repo source):**
+
+```bash
+# Linux / macOS (inside Rust-Artex/)
+pkill -TERM -x artex-rs || true
+rm -rf target config.json data artex-rs.old skills/api-recon/scripts/node_modules
+```
+
+```powershell
+# Windows PowerShell (inside Rust-Artex/)
+Stop-Process -Name 'artex-rs' -Force -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force target, config.json, data, artex-rs.old.exe, skills\api-recon\scripts\node_modules -ErrorAction SilentlyContinue
+```
+
 > [!CAUTION]
 > **Destructive operation:** The full-wipe commands permanently delete `artex-rs` binaries, build artifacts (`target/`), local configuration (`config.json`), signing keys (`jwt.key`), MITM CA files (`artex-ca.crt` / `artex-ca.key`), recorded traffic (`traffic.db`), evidence snapshots, tasks, archives, and (if you run the optional database/Docker steps) your PostgreSQL `artex` database and `artex-sbx-*` containers.
 >
@@ -101,21 +125,22 @@ psql -h 127.0.0.1 -p 5432 -U postgres -c "DROP DATABASE IF EXISTS artex;"
 psql -h 127.0.0.1 -p 5432 -U postgres -c "DROP ROLE IF EXISTS artex;"
 ```
 
-*(On Linux systems using peer auth, use `sudo -u postgres psql -p 5432 ...` instead of `-h 127.0.0.1 -p 5432 -U postgres`. On Windows, if `psql` is not on `PATH`, run `& 'C:\Program Files\PostgreSQL\17\bin\psql.exe'` with the matching version folder.)*
+*(On Linux systems using peer auth, use `sudo -u postgres psql -p 5432 ...` instead of `-h 127.0.0.1 -p 5432 -U postgres`. On Windows, if `psql` is not on `PATH`, run `& 'C:\Program Files\PostgreSQL\17\bin\psql.exe'` with the matching version folder. To stop PostgreSQL itself only if nothing else uses it: Debian/Ubuntu/Kali `sudo pg_ctlcluster 18 main stop` or `sudo systemctl stop postgresql`; macOS `brew services stop postgresql@17`; Windows `Stop-Service postgresql*`.)*
 
 ### C. Optional: Remove GHCR Container, Data Volume & Sandbox Containers/Image
 
 ```bash
-# Preview ARTEX sandbox containers and any running rust-artex container
+# Preview ARTEX sandbox containers, running rust-artex containers, and local GHCR tags
 docker ps -a --filter "name=^/artex-sbx-"
 docker ps -a --filter "ancestor=ghcr.io/willygailo/rust-artex:latest"
+docker images ghcr.io/willygailo/rust-artex
 
 # Remove matching sandbox containers
 docker ps -aq --filter "name=^/artex-sbx-" | xargs -r docker rm -f
 
-# Remove GHCR image and named volume (only if you ran the Docker package)
+# Remove GHCR image tags and named volume (only if you ran the Docker package)
 docker volume rm artex-data 2>/dev/null || true
-docker image rm ghcr.io/willygailo/rust-artex:latest ghcr.io/willygailo/rust-artex:0.3.35 2>/dev/null || true
+docker images -q ghcr.io/willygailo/rust-artex | xargs -r docker image rm
 
 # Remove the sandbox image (only if nothing else uses it)
 docker image rm ruoji6/artex-sandbox:latest || true
@@ -126,7 +151,8 @@ docker image rm ruoji6/artex-sandbox:latest || true
 $ids = docker ps -aq --filter "name=^/artex-sbx-"
 if ($ids) { docker rm -f $ids }
 docker volume rm artex-data
-docker image rm ghcr.io/willygailo/rust-artex:latest ghcr.io/willygailo/rust-artex:0.3.35
+$imgs = docker images -q ghcr.io/willygailo/rust-artex
+if ($imgs) { docker image rm $imgs }
 docker image rm ruoji6/artex-sandbox:latest
 ```
 
